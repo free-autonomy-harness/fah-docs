@@ -1,0 +1,240 @@
+# Runbook: FreeLLMAPI-роутер как LLM-endpoint (opt-in)
+
+Пошаговый гайд для владельца: upstream keys в дашборде роутера → публичный
+HTTPS endpoint → единый key/base URL в `fah-work` → opt-in pilot через
+`HERMES_BASE_URL`. Дополняет пилотный раздел
+[operator-runbook §10](../runbooks/operator-runbook.md) и справочник
+[agent-guide-work](agent-guide-work.md); здесь больше деталей про окружение,
+проверку и откат.
+
+Статус на 2026-12-14: код поддержки в харнесе есть (`llm: freellmapi`),
+живой pilot не проводился — роутер и секреты поднимает владелец.
+
+## 1. Что такое роутер
+
+[FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) — локальный
+OpenAI-compatible роутер (`/v1`) с дашбордом на `http://localhost:3001`.
+Он агрегирует free-tier'ы внешних провайдеров за одним endpoint'ом: держит
+upstream-ключи, трекает их лимиты (RPM/RPD/TPM/TPD), при 429/5xx переключается
+на следующую модель/провайдера и отдаёт ответ через единый unified key
+(`freellmapi-…`). Ключи провайдеров шифруются в SQLite (AES-256-GCM),
+дашборд и каталог моделей обновляются подписанным фидом.
+
+Границы, которые важно не путать:
+
+- Это **не самостоятельный LLM-провайдер**: квоты дают upstream-провайдеры,
+  а unified key открывает только доступ к роутеру и **не заменяет** их ключи.
+- Харнес не знает про upstream-провайдеров: он получает только base URL,
+  единый ключ и model id (или `auto`). Upstream-ключи, выбор free-модели,
+  cooldown и failover — ответственность роутера.
+- В манифесте цепочки `provider: freellmapi` (допустим и `openai`) — это
+  ярлык харнеса. Hermes для произвольного OpenAI-compatible endpoint'а умеет
+  только `--provider custom --base-url <url>`.
+
+## 2. Имена переменных и секретов (только имена)
+
+Значения секретов не попадают в код, документы и PR — здесь только имена.
+
+**Репозиторий `fah-work` (GitHub Actions):**
+
+| Где | Имя | Назначение |
+|---|---|---|
+| repo variable | `HARNESS_FREELLMAPI_BASE_URL` | публичный HTTPS URL роутера с `/v1` |
+| repo secret | `FREELLMAPI_KEY` | unified key роутера |
+| repo variable (опционально) | `HARNESS_FREELLMAPI_CHAIN_FILE` | своя цепочка вместо `scripts/model_chain.freellmapi.json` |
+| repo variable | `HERMES_DISABLED_ROUTES` | список отключённых маршрутов NVIDIA-цепочки (smoke gate), не выключатель роутера |
+
+**Runtime-окружение прогона (ставит `agent.yml`, руками не настраивается):**
+
+`HERMES_BASE_URL`, `FREELLMAPI_KEY`, `HERMES_CHAIN_FILE`, `LLM_MODE`,
+`HERMES_DISABLED_ROUTES` (как `DISABLED_ROUTES`), внутри контейнера ещё
+`OPENAI_BASE_URL` и `OPENAI_API_KEY` (значение — ключ маршрута).
+
+**Upstream-ключи (org-level secrets, используются только роутером):**
+
+`GROQ_API_KEY_1`, `ANYAPI_API_KEY_1`, `MISTRAL_API_KEY_1`, `COHERE_API_KEY_1`,
+`TAVILY_API_KEY_1`, `EXA_API_KEY_1`, `FIRECRAWL_API_KEY_1`,
+`OPENCODE_API_KEY_1`, `AGNES_API_KEY_1`, `ROUTEWAY_API_KEY_1`,
+`BAZAARLINK_API_KEY_1`, `KIWI_API_KEY_1`, `CHEAPLLM_API_KEY_1`,
+`ZAI_API_KEY_1`, `TOKENREPLY_API_KEY_1`.
+
+**Окружение самого роутера на хосте (FreeLLMAPI):** `HOST_BIND`, `PORT`.
+
+## 3. Шаги владельца
+
+### 3.1 Upstream keys в дашборде роутера
+
+1. Установить роутер: `curl -fsSL https://freellmapi.co/install.sh | bash`
+   (нужен Docker; по умолчанию слушает `127.0.0.1:3001`).
+2. Открыть дашборд `http://localhost:3001` → страница **Keys** → добавить
+   upstream-ключи провайдеров (имена — в §2, значения берутся из org secrets).
+   Регистрация в FreeLLMAPI не нужна; регистрации нужны у самих провайдеров.
+3. При желании упорядочить **Fallback Chain** — порядок, в котором роутер
+   пробует модели при лимитах.
+4. Порог входа для pilot: **минимум один независимый не-NVIDIA ключ**
+   (Groq / Mistral / Z.ai / Cohere / …), лучше 2–3. Если upstream только
+   NVIDIA, failover'у некуда переключаться и выгоды почти нет.
+5. Перед заведением ключей можно прогнать auth-smoke `work / provider-smoke`
+   (см. §4): он проверяет только что провайдер принимает секрет, не чат.
+
+### 3.2 Публичный HTTPS endpoint
+
+Агенты ходят с GitHub-hosted runners, поэтому `localhost`/`127.0.0.1` машины
+владельца им **недоступен** (это главное ограничение, §5). Нужен публичный
+HTTPS URL:
+
+- **VPS / Fly.io / Render**: поднять контейнер роутера, слушать
+  `HOST_BIND=0.0.0.0`, спереди reverse proxy с TLS (nginx/Caddy/Traefik) и
+  `X-Forwarded-Proto`; либо
+- **Cloudflare Tunnel** на своей машине: `cloudflared tunnel` →
+  `https://<...>` → `localhost:3001` (подойдёт, если нет VPS; для пилота лучше
+  стабильный hostname, а не случайный `trycloudflare.com` URL).
+
+Замечания:
+
+- Не публиковать порт в интернет без единого ключа: роутер single-user и
+  защищён в основном unified key.
+- При первом входе через публичный адрес дашборд попросит одноразовый setup
+  code из логов контейнера (`docker compose logs freellmapi`).
+- Проверка снаружи: `curl -fsS https://<router-host>/v1/models -H
+  "Authorization: Bearer $FREELLMAPI_KEY"` возвращает список model id.
+
+### 3.3 Единый key/base URL в `fah-work`
+
+Settings → Secrets and variables → Actions репозитория `fah-work`:
+
+1. Новая **variable** `HARNESS_FREELLMAPI_BASE_URL` =
+   `https://<router-host>/v1` (обязательно с `/v1`; хвостовой `/` нормализуется).
+2. Новый **secret** `FREELLMAPI_KEY` = unified key со страницы Keys (заголовок).
+3. Опционально **variable** `HARNESS_FREELLMAPI_CHAIN_FILE`, если нужна своя
+   цепочка вместо `scripts/model_chain.freellmapi.json`.
+
+`NVIDIA_API_KEY` и `HARNESS_KEY_SLOTS` не трогать: слоты считаются по
+NVIDIA-ключам, роутер дополнительного слота не создаёт.
+
+### 3.4 Opt-in pilot: `HERMES_BASE_URL` + provider
+
+1. В теле issue — отдельная строка-маркер `llm: freellmapi` (регистр,
+   пробелы и обратные кавычки допустимы). Точный regex dispatch
+   (`re.IGNORECASE | re.MULTILINE`):
+
+   ```
+   ^\s*`?llm:\s*freellmapi`?\s*$
+   ```
+
+2. `core / dispatch` (`issue_llm`) передаёт `llm=freellmapi` во вход
+   `work / agent`.
+3. `agent.yml` при этом input'е выставляет на шаг агента:
+   `HERMES_BASE_URL` = `HARNESS_FREELLMAPI_BASE_URL` (default
+   `http://localhost:3001/v1`), `FREELLMAPI_KEY` = секрет, `HERMES_CHAIN_FILE`
+   = variable или `scripts/model_chain.freellmapi.json`. Без маркера все три
+   пустые — поведение прежнее, побайтово.
+4. Цепочка по умолчанию — одна запись `freellmapi-auto`: `provider:
+   freellmapi`, `model: "auto"` (роутер сам выбирает модель), `key_env:
+   FREELLMAPI_KEY`, `timeout_seconds: 3300`, preflight `max_tokens: 256`.
+   Конкретные id можно взять из `GET /v1/models` и прописать вместо `auto`.
+5. В `run_chain.py` провайдер `freellmapi`/`openai` валиден только вместе с
+   `HERMES_BASE_URL`; nvidia-маршруты base URL игнорируют. Egress-allowlist
+   разрешает ровно `host:port` из base URL (плюс DNS), preflight идёт на
+   `POST <base>/chat/completions` с ключом `FREELLMAPI_KEY` (иначе
+   `NVIDIA_API_KEY`).
+6. Subagent-монитор при заданном `HERMES_BASE_URL` не стартует (он ходит в
+   NVIDIA напрямую) — это ожидаемо.
+7. A/B: `ab_batch.py --llm freellmapi` или поле `llm` у пары в манифесте;
+   workflow-input `llm` в `core / ab-batch` может отсутствовать — задавать
+   через манифест.
+
+`HERMES_DISABLED_ROUTES` — это список маршрутов NVIDIA-цепочки, который
+пишет smoke-gate `check-models` (`publish_smoke.py`). Роутер он не выключает
+(имя `freellmapi-auto` там не появляется). Не использовать его как kill switch
+для роутера: откат делается маркером и переменными (§6).
+
+## 4. Как проверить (smoke)
+
+По порядку, от дешёвого к дорогому:
+
+1. **Доступность роутера и ключа** (снаружи, не с localhost):
+   `curl -fsS https://<router-host>/v1/models -H "Authorization: Bearer
+   $FREELLMAPI_KEY"` → список model id.
+2. **Auth upstream-ключей**: `work / provider-smoke` (Actions → Run workflow,
+   `providers` — CSV-подмножество из 15). Проверяется только приём секрета
+   провайдером, без chat и платных операций; отсутствующий секрет = failure.
+   Успех не доказывает, что free-чат через роутер работает.
+3. **Preflight маршрута роутера** — тот же скрипт, что использует
+   `check-models` (из корня `fah-work`):
+   ```bash
+   HERMES_BASE_URL=https://<router-host>/v1 FREELLMAPI_KEY=<unified> \
+   python3 scripts/smoke_model.py \
+     --chain scripts/model_chain.freellmapi.json \
+     --route freellmapi-auto --preflight --timeout 300
+   ```
+   Ожидается `"exit": 0` и `"error": null` в JSON-результате (непустой ответ
+   модели проверяет сам preflight). Это ровно тот preflight, который
+   `run_chain.py` делает перед основным вызовом.
+4. **`work / check-models`** на текущем коде покрывает только NVIDIA-цепочку:
+   жёсткий allowlist маршрутов и `scripts/model_chain.json` с
+   `NVIDIA_API_KEY`; вход `route` валидируется по этому списку. Роутер он
+   **не** проверяет (ни `preflight`, ни `full`) — для роутера используйте
+   п. 3 или пилотную issue.
+5. **Глубокий smoke через Hermes-образ** (опционально, нужен Docker):
+   та же команда без `--preflight`, с `--deep` — реальное чтение файла,
+   маленькая правка и независимая проверка маркера на хосте.
+6. **Пилотная issue**: создать issue с маркером и смотреть `work / agent`:
+   в логе `llm: freellmapi`, `try freellmapi-auto (freellmapi/auto)`,
+   preflight с подписью `OpenAI-compatible API`, аргументы Hermes
+   `--provider custom --base-url ...`. Заголовок `X-Routed-Via` в ответе
+   роутера показывает, какой upstream provider/model реально ответил.
+7. **Диагностика сети**: если контейнер не достучался до роутера, в логе
+   будет таймаут/connection error, в kernel log — `[EGRESS-DROP]`.
+   Проверить, что host из base URL резолвится и порт разрешён allowlist'ом.
+
+## 5. Ограничения
+
+- **`localhost:3001` с hosted runner недостижим.** Роутер обязан быть на
+  публичном HTTPS. `host.docker.internal` (авто-`--add-host`) помогает только
+  если роутер живёт на том же хосте, что и Docker-runner, а не на машине
+  владельца.
+- **Egress-allowlist точечный**: разрешён ровно `host:port` из
+  `HERMES_BASE_URL`; редиректы и CDN на другие хосты будут отброшены.
+- **Дополнительного parallel slot нет**: `HARNESS_KEY_SLOTS` +
+  `NVIDIA_API_KEY_1..N` считаются по NVIDIA-ключам; роутер — один маршрут.
+- **Subagent-монитор выключен** при `HERMES_BASE_URL`; субагенты ходят в
+  NVIDIA напрямую и с роутером не совместимы.
+- **Failover только внутри роутера**: в цепочке харнеса один маршрут
+  `freellmapi-auto`; переключение между upstream-провайдерами делает
+  FreeLLMAPI, а не `run_chain.py`.
+- **Таймауты и бюджет**: маршрут 3300 с, бюджет цепочки 19800 с, лимит job
+  360 мин, idle-watchdog 1200 с. Медленный роутер съедает бюджет.
+- **Unified key — bearer-токен**: кто его знает, тот ходит через роутер;
+  логин в дашборд — отдельная учётка.
+- **Upstream-ключи лежат на хосте роутера** (зашифрованы); потереть хост без
+  бэкапа encryption key = потерять ключи.
+- **Free-tier ограничения upstream**: нет SLA и frontier-моделей, качество и
+  latency плавают, дневные квоты заканчиваются; роутер их не создаёт.
+- **`check-models` не покрывает роутер** (см. §4), а `provider-smoke` не
+  доказывает free-чат.
+- **`HERMES_DISABLED_ROUTES` — не выключатель роутера** (см. §3.4).
+
+## 6. Откат
+
+- **Одна issue**: убрать строку-маркер из тела и запустить `/harness retry`
+  (или дождаться следующего dispatch) — задача пойдёт прежним NVIDIA-путём.
+- **A/B-пара**: убрать поле `llm` из манифеста пары или запустить без
+  `--llm` (`--llm ""`).
+- **Глобально**: удалить или очистить `HARNESS_FREELLMAPI_BASE_URL` и
+  `FREELLMAPI_KEY` (и опциональный `HARNESS_FREELLMAPI_CHAIN_FILE`). Без base
+  URL freellmapi-маршруты не проходят валидацию, а без маркера прогон вообще
+  не включает новый путь — поведение побайтово прежнее. Файл цепочки можно
+  оставить, он не используется.
+- **На роутере**: отозвать unified key, удалить upstream-ключи из дашборда,
+  остановить контейнер (`docker compose down`); при деcommission — удалить
+  data-каталог (там зашифрованные ключи и учётка дашборда), предварительно
+  сделав бэкап, если что-то нужно.
+- **Не** использовать `HERMES_DISABLED_ROUTES` как способ выключить роутер.
+
+## Ссылки
+
+- [operator-runbook §10 — пилот freellmapi](../runbooks/operator-runbook.md)
+- [agent-guide-work](agent-guide-work.md)
+- [architecture](../architecture/architecture.md)
+- FreeLLMAPI upstream: <https://github.com/tashfeenahmed/freellmapi>
