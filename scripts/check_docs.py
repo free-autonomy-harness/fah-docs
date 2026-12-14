@@ -14,10 +14,17 @@
    с dest в угловых скобках (``<path with spaces>``) и с необязательным
    title после dest. Reference-style ссылки в репозитории не используются.
 
-2. **Нумерация CVxx в ``guides/CAPABILITIES.md``**: строки таблицы
+2. **Нумерация CVxx в реестре возможностей**: строки таблицы
    (``| CVnn | ...``) вне fenced code должны образовывать непрерывную
    упорядоченную последовательность ``CV01..CVN``. ``CV00`` недопустим;
    пропуски, дубликаты и нарушение порядка сообщаются отдельно.
+   Реестр ищется по известным layout путям — сначала
+   ``guides/CAPABILITIES.md`` (layout fah-docs, обратно совместимо),
+   затем ``docs/CAPABILITIES.md`` (layout core) — либо по явному
+   ``--capabilities-path``. Явный относительный путь понимается
+   относительно ``--root``; в любом случае разрешённый путь обязан
+   оставаться внутри репозитория (выход за корень, в том числе через
+   ``..`` или симлинк, — ошибка, файл вне корня не читается).
 
 Повод (2026-12-08): в одном внутреннем Markdown-документе было 10 битых
 относительных ссылок — они рассчитывались от корня репо, а не от файла-источника
@@ -27,7 +34,7 @@
 
 CLI::
 
-    python3 scripts/check_docs.py [--root PATH]
+    python3 scripts/check_docs.py [--root PATH] [--capabilities-path PATH]
 
 Код возврата: 0 — чисто, 1 — есть проблемы (список в stderr).
 """
@@ -74,7 +81,18 @@ CV_ROW_RE = re.compile(r"^\|\s*CV(\d+)\s*\|")
 # не может содержать backtick, но для проверки CV-строк это несущественно.
 FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})(.*)$")
 
+# Исторический путь fah-docs; сохранён для обратной совместимости.
 CAPABILITIES_REL = Path("guides") / "CAPABILITIES.md"
+
+# Известные layout реестра возможностей в порядке приоритета: сначала
+# fah-docs (``guides/``), затем core (``docs/``). Именно в этом порядке
+# идёт автопоиск, когда явный путь не задан.
+CAPABILITIES_CANDIDATES: tuple[Path, ...] = (
+    CAPABILITIES_REL,
+    Path("docs") / "CAPABILITIES.md",
+)
+# Алиас: то же множество известных путей под коротким именем.
+CAPABILITIES_PATHS = CAPABILITIES_CANDIDATES
 
 
 def iter_markdown_files(root: Path) -> list[Path]:
@@ -184,12 +202,93 @@ def _percent_decode(target: str) -> str:
         return target
 
 
-def check_capabilities(root: Path) -> list[str]:
+def _contained_in_root(root: Path, path: Path) -> tuple[Path, Path] | None:
+    """(разрешённый путь, путь относительно root) или None при выходе за root.
+
+    ``Path.resolve()`` разворачивает ``..`` и симлинки, поэтому проверка
+    ``relative_to(root)`` ловит и «../outside.md», и симлинк наружу.
+    """
+    resolved_root = root.resolve()
+    resolved = path.resolve()
+    try:
+        rel = resolved.relative_to(resolved_root)
+    except ValueError:
+        return None
+    return resolved, rel
+
+
+def _select_capabilities(
+    root: Path, capabilities_path: Path | str | None = None
+) -> tuple[Path | None, Path | None, str | None]:
+    """Выбрать файл реестра: ``(путь, rel_от_root, проблема)``.
+
+    Ровно один из ``path``/``problem`` задан. Явный путь (относительный —
+    от root, абсолютный — как есть) обязателен и не откатывается к
+    автопоиску при отсутствии/выходе за root. Без явного пути первым
+    существующим выбирается кандидат из ``CAPABILITIES_CANDIDATES``.
+    """
+    root = root.resolve()
+    if capabilities_path is not None:
+        explicit = Path(capabilities_path)
+        candidate = explicit if explicit.is_absolute() else root / explicit
+        contained = _contained_in_root(root, candidate)
+        if contained is None:
+            return None, None, (
+                f"{explicit}: capabilities path выходит за пределы "
+                "репозитория"
+            )
+        resolved, rel = contained
+        if not resolved.is_file():
+            return None, rel, f"{rel}: файл не найден"
+        return resolved, rel, None
+
+    for rel_candidate in CAPABILITIES_CANDIDATES:
+        candidate = root / rel_candidate
+        # exists() следует за симлинком; битый симлинк тоже считаем
+        # заданным кандидатом, чтобы не маскировать его тихим fallback.
+        if candidate.is_symlink() or candidate.exists():
+            contained = _contained_in_root(root, candidate)
+            if contained is None:
+                return None, None, (
+                    f"{rel_candidate}: capabilities path выходит за "
+                    "пределы репозитория"
+                )
+            resolved, rel = contained
+            if not resolved.is_file():
+                return None, rel, f"{rel}: файл не найден"
+            return resolved, rel, None
+
+    tried = ", ".join(str(candidate) for candidate in CAPABILITIES_CANDIDATES)
+    return None, None, f"CAPABILITIES.md: файл не найден (ожидался: {tried})"
+
+
+def resolve_capabilities_path(
+    root: Path, capabilities_path: Path | str | None = None
+) -> Path | None:
+    """Разрешённый абсолютный путь к реестру внутри root или None.
+
+    None — файла нет либо выбранный путь выходит за пределы root
+    (причину сообщает ``check_capabilities``).
+    """
+    path, _rel, _problem = _select_capabilities(root, capabilities_path)
+    return path
+
+
+# Алиас под более разговорным именем того же поиска.
+find_capabilities_path = resolve_capabilities_path
+
+
+def check_capabilities(
+    root: Path, capabilities_path: Path | str | None = None
+) -> list[str]:
     """Нумерация CVxx: непрерывная упорядоченная последовательность с CV01."""
     problems: list[str] = []
-    path = root / CAPABILITIES_REL
-    if not path.is_file():
-        return [f"{CAPABILITIES_REL}: файл не найден"]
+    path, capabilities_rel, problem = _select_capabilities(
+        root.resolve(), capabilities_path
+    )
+    if problem is not None or path is None or capabilities_rel is None:
+        assert problem is not None  # _select_capabilities задаёт ровно одно
+        return [problem]
     text = path.read_text(encoding="utf-8")
     numbers: list[int] = []
     for _line_number, line in iter_unfenced_lines(text):
@@ -199,13 +298,13 @@ def check_capabilities(root: Path) -> list[str]:
 
     if not numbers:
         return [
-            f"{CAPABILITIES_REL}: не найдено ни одной строки таблицы CVxx "
+            f"{capabilities_rel}: не найдено ни одной строки таблицы CVxx "
             "вне fenced code"
         ]
 
     for invalid in sorted(n for n in set(numbers) if n == 0):
         problems.append(
-            f"{CAPABILITIES_REL}: недопустимый CV{invalid:02d} "
+            f"{capabilities_rel}: недопустимый CV{invalid:02d} "
             "(нумерация начинается с CV01)"
         )
 
@@ -217,32 +316,32 @@ def check_capabilities(root: Path) -> list[str]:
         for number in range(1, top + 1):
             if number not in present:
                 problems.append(
-                    f"{CAPABILITIES_REL}: отсутствует CV{number:02d} "
+                    f"{capabilities_rel}: отсутствует CV{number:02d} "
                     "(нумерация должна быть непрерывной с CV01)"
                 )
         duplicates = sorted(number for number, count in counts.items() if count > 1)
         for number in duplicates:
             problems.append(
-                f"{CAPABILITIES_REL}: дубликат CV{number:02d} "
+                f"{capabilities_rel}: дубликат CV{number:02d} "
                 f"({counts[number]} шт.)"
             )
         if valid_numbers != list(range(1, top + 1)):
             problems.append(
-                f"{CAPABILITIES_REL}: нарушен порядок CVxx "
+                f"{capabilities_rel}: нарушен порядок CVxx "
                 f"(ожидается CV01..CV{top:02d} без пропусков)"
             )
 
     return problems
 
 
-def check(root: Path) -> list[str]:
+def check(root: Path, capabilities_path: Path | str | None = None) -> list[str]:
     """Все проверки. Список проблем; пустой — значит чисто."""
     root = root.resolve()
     problems: list[str] = []
     md_files = iter_markdown_files(root)
     for md_path in md_files:
         problems.extend(check_links(root, md_path))
-    problems.extend(check_capabilities(root))
+    problems.extend(check_capabilities(root, capabilities_path))
     return problems
 
 
@@ -254,11 +353,22 @@ def main(argv: list[str] | None = None) -> int:
         default=ROOT,
         help="корень репозитория (по умолчанию — репозиторий этого скрипта)",
     )
+    parser.add_argument(
+        "--capabilities-path",
+        "--capabilities_path",
+        type=Path,
+        default=None,
+        help=(
+            "явный путь к CAPABILITIES.md внутри --root (относительный — "
+            "от корня репозитория); без него ищутся guides/CAPABILITIES.md, "
+            "затем docs/CAPABILITIES.md"
+        ),
+    )
     args = parser.parse_args(argv)
     root = args.root.resolve()
     if not root.is_dir():
         parser.error(f"--root не каталог: {root}")
-    problems = check(root)
+    problems = check(root, args.capabilities_path)
     if problems:
         for problem in problems:
             print(f"error: {problem}", file=sys.stderr)

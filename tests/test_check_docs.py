@@ -6,7 +6,9 @@
 резолвится относительно файла-источника и не может выйти за пределы
 репозитория; якоря и внешние http(s) не проверяются; Markdown в ``.github``
 сканируется; нумерация CVxx в ``guides/CAPABILITIES.md`` непрерывна,
-упорядочена и начинается с CV01.
+упорядочена и начинается с CV01. Реестр также находится в layout core
+(``docs/CAPABILITIES.md``) и по явному пути; отсутствующий файл и путь
+за пределы репозитория сообщаются как проблемы, а не молча пропускаются.
 
 Все фикстуры — во временных каталогах; реальные файлы репозитория не трогаем.
 """
@@ -18,7 +20,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.check_docs import check, extract_links, is_external, main
+from scripts.check_docs import (
+    check,
+    check_capabilities,
+    extract_links,
+    is_external,
+    main,
+    resolve_capabilities_path,
+)
 
 
 def capabilities_table(numbers: list[int]) -> str:
@@ -218,6 +227,145 @@ class CapabilitiesTest(unittest.TestCase):
             problems = check(root)
             self.assertTrue(any("CAPABILITIES.md" in p for p in problems), problems)
 
+    def test_docs_layout_capabilities_ok(self) -> None:
+        # Layout core: реестр в docs/CAPABILITIES.md, guides/ нет.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {
+                    "README.md": "ок\n",
+                    "docs/CAPABILITIES.md": capabilities_table([1, 2, 3]),
+                },
+                cv=None,
+            )
+            self.assertEqual(check(root), [])
+            self.assertEqual(
+                resolve_capabilities_path(root),
+                (root / "docs" / "CAPABILITIES.md").resolve(),
+            )
+
+    def test_docs_layout_numbering_still_strict(self) -> None:
+        # Смена layout не ослабляет проверку: порядок/непрерывность те же,
+        # а путь в сообщениях — фактический (docs/...).
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {
+                    "README.md": "ок\n",
+                    "docs/CAPABILITIES.md": capabilities_table([1, 3, 2]),
+                },
+                cv=None,
+            )
+            problems = check(root)
+            self.assertTrue(
+                any("docs/CAPABILITIES.md" in p and "порядок" in p for p in problems),
+                problems,
+            )
+
+    def test_guides_layout_preferred_when_both_present(self) -> None:
+        # Обратная совместимость: при обоих файлах первым проверяется
+        # исторический guides/CAPABILITIES.md; docs-реестр с дырой
+        # автопоиск не подхватывает (нужен явный --capabilities-path).
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {
+                    "README.md": "ок\n",
+                    "docs/CAPABILITIES.md": capabilities_table([1, 3]),
+                },
+                cv=[1, 2],
+            )
+            self.assertEqual(check(root), [])
+            self.assertEqual(
+                resolve_capabilities_path(root),
+                (root / "guides" / "CAPABILITIES.md").resolve(),
+            )
+
+    def test_missing_capabilities_mentions_both_layouts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp), {"README.md": "ок\n"}, cv=None)
+            problems = check_capabilities(root)
+            self.assertEqual(len(problems), 1)
+            self.assertIn("guides/CAPABILITIES.md", problems[0])
+            self.assertIn("docs/CAPABILITIES.md", problems[0])
+            self.assertIsNone(resolve_capabilities_path(root))
+
+    def test_explicit_capabilities_path_relative_to_root(self) -> None:
+        # Явный путь от root и в обход автопоиска: битый guides-реестр
+        # не мешает, если явно указан валидный нестандартный путь.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {
+                    "README.md": "ок\n",
+                    "custom/CAPS.md": capabilities_table([1, 2]),
+                },
+                cv=[1, 3],
+            )
+            self.assertNotEqual(check(root), [])
+            self.assertEqual(
+                check(root, capabilities_path=Path("custom/CAPS.md")), []
+            )
+            self.assertEqual(
+                check_capabilities(root, Path("custom/CAPS.md")), []
+            )
+
+    def test_explicit_capabilities_path_absolute_inside_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {
+                    "README.md": "ок\n",
+                    "docs/CAPABILITIES.md": capabilities_table([1, 2]),
+                },
+                cv=None,
+            )
+            absolute = root / "docs" / "CAPABILITIES.md"
+            self.assertEqual(check(root, capabilities_path=absolute), [])
+
+    def test_explicit_capabilities_path_missing_does_not_fall_back(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp), {"README.md": "ок\n"}, cv=[1, 2])
+            problems = check(root, capabilities_path=Path("docs/NOPE.md"))
+            self.assertTrue(
+                any("docs/NOPE.md" in p and "файл не найден" in p for p in problems),
+                problems,
+            )
+
+    def test_explicit_capabilities_path_cannot_escape_root(self) -> None:
+        # Ни относительный ../, ни абсолютный путь наружу не читаются,
+        # даже если файл вне root валиден как реестр.
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            outside = parent / "outside.md"
+            outside.write_text(capabilities_table([1, 2]), encoding="utf-8")
+            root = make_root(parent / "repo", {"README.md": "ок\n"}, cv=None)
+            for explicit in (Path("../outside.md"), outside):
+                with self.subTest(explicit=str(explicit)):
+                    problems = check(root, capabilities_path=explicit)
+                    self.assertTrue(
+                        any("выходит за пределы репозитория" in p for p in problems),
+                        problems,
+                    )
+                    self.assertIsNone(
+                        resolve_capabilities_path(root, explicit)
+                    )
+
+    def test_capabilities_symlink_cannot_escape_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            outside = parent / "outside.md"
+            outside.write_text(capabilities_table([1, 2]), encoding="utf-8")
+            root = make_root(parent / "repo", {"README.md": "ок\n"}, cv=None)
+            link = root / "docs" / "CAPABILITIES.md"
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(outside)
+            problems = check(root)
+            self.assertTrue(
+                any("выходит за пределы репозитория" in p for p in problems),
+                problems,
+            )
+
     def test_prose_cv_mentions_are_not_table_rows(self) -> None:
         # «добавлены CV01–CV03» вне таблицы не считается за строки реестра.
         with tempfile.TemporaryDirectory() as tmp:
@@ -268,6 +416,29 @@ class MainTest(unittest.TestCase):
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = main(["--root", str(root)])
             self.assertEqual(code, 0)
+            self.assertIn("docs ok", out.getvalue())
+
+    def test_main_capabilities_path_argument(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {
+                    "README.md": "ок\n",
+                    "docs/CAPABILITIES.md": capabilities_table([1, 2]),
+                },
+                cv=None,
+            )
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main(
+                    [
+                        "--root",
+                        str(root),
+                        "--capabilities-path",
+                        "docs/CAPABILITIES.md",
+                    ]
+                )
+            self.assertEqual(code, 0, err.getvalue())
             self.assertIn("docs ok", out.getvalue())
 
     def test_main_problems_return_one_and_report(self) -> None:
