@@ -619,10 +619,10 @@ github.com → callback → консоль открылась с сессией 
 ## 9. Переименование `core`/`work`/`console` → `fah-core`/`fah-work`/`fah-console` (CV156)
 
 Статус на 2026-12-14: **применено** — `harness-core` → `fah-core`,
-`harness-work` → `fah-work`, `harness-console` → `fah-console` (проверено через
-GitHub API 2026-12-14: старые имена отвечают redirect на новые; Pages консоли —
-по новому URL `https://free-autonomy-harness.github.io/fah-console/`, старый
-`…/harness-console/` даёт 404). Ранее уже были переименованы `fah-connection`,
+`harness-work` → `fah-work`, `harness-console` → `fah-console` (проверено
+2026-12-14: старые имена этих трёх репозиториев редиректят на новые; Pages
+консоли — по новому URL `https://free-autonomy-harness.github.io/fah-console/`,
+старый `…/harness-console/` даёт 404). Ранее уже были переименованы `fah-connection`,
 `fah-chronicle`, `fah-verify`, `fah-manage-settings`; пользовательский `fain`
 не переименовывается. Имена `harness-core`/`harness-work` в шагах ниже —
 исторические (имена на момент миграции), актуальные канонические имена —
@@ -633,14 +633,23 @@ GitHub API 2026-12-14: старые имена отвечают redirect на н
 
 1. **pre-check**: в task-репозитории core нет открытой issue с меткой
    `harness:active`; при наличии — остановиться и выбрать другое окно;
-2. **API rename**: временное имя `harness-core` переименовать в `fah-core`,
-   временное имя `harness-work` — в `fah-work` (`PATCH /repos/{owner}/{repo}`);
+2. **API rename**: временные имена переименовать — `harness-core` → `fah-core`,
+   `harness-work` → `fah-work`, `harness-console` → `fah-console`
+   (`PATCH /repos/{owner}/{repo}`; это три отдельных rename — console не
+   следует из core/work). Для консоли отдельный дополнительный шаг: Pages-site
+   переезжает на новый адрес — `url` =
+   `https://free-autonomy-harness.github.io/fah-console/`, `base_path` =
+   `/fah-console/` (обновляется вместе с шагом 3); старый `…/harness-console/`
+   после rename даёт 404, Pages сам не редиректит. Этот console-шаг (rename +
+   Pages `url`/`base_path`) **уже выполнен 2026-12-14**;
 3. **точечное обновление ссылок**: заменить старые имена на канонические
-   `fah-*` в `fah-core`, `fah-work`, `fah-verify`, `fah-manage-settings`;
+   `fah-*` в `fah-core`, `fah-work`, `fah-console`, `fah-verify`,
+   `fah-manage-settings`;
    не делать слепую замену в immunity-тестах и других намеренных исключениях;
    одновременно обновить token scopes (`repositories:` в App-манифестах и
    workflow) и Pages `url`/`base_path`;
-4. **тесты** всех четырёх репозиториев (`python -m unittest discover -s tests`)
+4. **тесты** всех пяти репозиториев (`fah-core`, `fah-work`, `fah-console`,
+   `fah-verify`, `fah-manage-settings`; `python -m unittest discover -s tests`)
    — переходить к коммитам только при зелёных результатах;
 5. **коммиты и push**: точечные коммиты в каждом репозитории, затем обновить
    `git remote set-url` в локальных клонах и README, где указан временный
