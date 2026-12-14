@@ -213,9 +213,11 @@ dispatch/poll → restore).
 pip install -r requirements.txt
 python -m unittest discover -s tests -v
 python scripts/check_config.py    # манифесты, guard rules, workflowы
-python scripts/check_docs.py      # битые ссылки, нумерация CVxx
-python3 -m unittest tests.test_check_docs tests.test_report_consistency -q
+python3 -m unittest tests.test_report_consistency -q
 ```
+
+Проверки документации `fah-docs` (битые ссылки, нумерация CVxx) не входят
+в команды core — см. [раздел «Проверка» в README](../README.md#проверка).
 
 ## Запреты агента
 
