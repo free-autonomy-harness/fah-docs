@@ -616,14 +616,17 @@ github.com → callback → консоль открылась с сессией 
 401/403 показываются, а не маскируются (критерий спринта §4 для #74).
 До этого момента OAuth-вход считается **не сделанным**.
 
-## 9. Переименование `core`/`work` → `fah-core`/`fah-work` (CV156)
+## 9. Переименование `core`/`work`/`console` → `fah-core`/`fah-work`/`fah-console` (CV156)
 
-Статус на 2026-12-12: **готово к применению в ближайшем окне — не сделано**.
-Уже переименованы `fah-connection`, `fah-chronicle`, `fah-verify`,
-`fah-manage-settings`; пользовательский `fain` не переименовывается.
-`harness-core` и `harness-work` ниже — временные имена remote на момент
-миграции, а не актуальные названия инфраструктуры. Применять переименование
-**только вне активных agent/publish прогонов**.
+Статус на 2026-12-14: **применено** — `harness-core` → `fah-core`,
+`harness-work` → `fah-work`, `harness-console` → `fah-console` (проверено через
+GitHub API 2026-12-14: старые имена отвечают redirect на новые; Pages консоли —
+по новому URL `https://free-autonomy-harness.github.io/fah-console/`, старый
+`…/harness-console/` даёт 404). Ранее уже были переименованы `fah-connection`,
+`fah-chronicle`, `fah-verify`, `fah-manage-settings`; пользовательский `fain`
+не переименовывается. Имена `harness-core`/`harness-work` в шагах ниже —
+исторические (имена на момент миграции), актуальные канонические имена —
+`fah-*`. Применять переименование **только вне активных agent/publish прогонов**.
 
 Публичная процедура (не зависит от локального файла или machine-specific
 пути):
