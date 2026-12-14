@@ -18,7 +18,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.check_docs import check, extract_links, is_external, main
+from scripts.check_docs import check, extract_links, is_external, main, mask_non_prose
 
 
 def capabilities_table(numbers: list[int]) -> str:
@@ -175,6 +175,127 @@ class LinksTest(unittest.TestCase):
             self.assertEqual(check(root), [])
 
 
+class MaskingTest(unittest.TestCase):
+    """Ссылки в fenced/inline code и HTML-комментариях не считаются прозой."""
+
+    def test_link_in_fenced_code_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {
+                    "README.md": "```md\n[нет](missing.md)\n```\n[есть](ok.md)\n",
+                    "ok.md": "# ok\n",
+                },
+            )
+            self.assertEqual(check(root), [])
+
+    def test_link_in_tilde_fenced_code_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {"README.md": "~~~text\n[нет](missing.md)\n~~~\n"},
+            )
+            self.assertEqual(check(root), [])
+
+    def test_link_in_inline_code_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {"README.md": "`[нет](missing.md)` и ``[тоже](missing2.md)``\n"},
+            )
+            self.assertEqual(check(root), [])
+
+    def test_link_in_html_comment_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {
+                    "README.md": "<!-- [нет](missing.md) -->\n[есть](ok.md)\n",
+                    "ok.md": "# ok\n",
+                },
+            )
+            self.assertEqual(check(root), [])
+
+    def test_link_in_multiline_comment_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {"README.md": "<!--\n[нет](missing.md)\n-->\n"},
+            )
+            self.assertEqual(check(root), [])
+
+    def test_link_after_fence_checked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {"README.md": "```\n```\n[битая](missing.md)\n"},
+            )
+            problems = check(root)
+            self.assertEqual(len(problems), 1)
+            self.assertIn("README.md:3:", problems[0])
+            self.assertIn("missing.md", problems[0])
+
+    def test_fence_in_list_item_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {
+                    "README.md": (
+                        "- пункт\n\n"
+                        "  ```md\n"
+                        "  [нет](missing.md)\n"
+                        "  ```\n\n"
+                        "[есть](ok.md)\n"
+                    ),
+                    "ok.md": "# ok\n",
+                },
+            )
+            self.assertEqual(check(root), [])
+
+    def test_fence_in_blockquote_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {
+                    "README.md": (
+                        "> ```md\n"
+                        "> [нет](missing.md)\n"
+                        "> ```\n\n"
+                        "[есть](ok.md)\n"
+                    ),
+                    "ok.md": "# ok\n",
+                },
+            )
+            self.assertEqual(check(root), [])
+
+
+class DestinationTest(unittest.TestCase):
+    """#якорь и ?query отбрасываются до %XX-декодирования."""
+
+    def test_query_ignored_for_existing_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {"README.md": "[ok](b.md?raw=1)\n", "b.md": "# b\n"},
+            )
+            self.assertEqual(check(root), [])
+
+    def test_query_missing_file_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp), {"README.md": "[нет](missing.md?raw=1)\n"})
+            problems = check(root)
+            self.assertEqual(len(problems), 1)
+            self.assertIn("missing.md", problems[0])
+
+    def test_percent_encoded_hash_is_part_of_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {"README.md": "[ok](a%23b.md)\n", "a#b.md": "# b\n"},
+            )
+            self.assertEqual(check(root), [])
+
+
 class CapabilitiesTest(unittest.TestCase):
     def test_continuous_numbering_ok(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -242,6 +363,55 @@ class CapabilitiesTest(unittest.TestCase):
             self.assertEqual(check(root), [])
 
 
+class CapabilitiesMaskingTest(unittest.TestCase):
+    """CV-строки в комментариях и BOM не ломают нумерацию."""
+
+    def test_multiline_comment_cv_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            capabilities = capabilities_table([1, 2]) + (
+                "\n<!--\n| CV99 | пример в комментарии |\n-->\n"
+            )
+            root = make_root(
+                Path(tmp),
+                {"guides/CAPABILITIES.md": capabilities},
+                cv=None,
+            )
+            self.assertEqual(check(root), [])
+
+    def test_trailing_comment_cv_counted(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            capabilities = capabilities_table([1]) + (
+                "| CV02 | x | y | <!-- пояснение -->\n"
+            )
+            root = make_root(
+                Path(tmp),
+                {"guides/CAPABILITIES.md": capabilities},
+                cv=None,
+            )
+            self.assertEqual(check(root), [])
+
+    def test_bom_before_table(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {
+                    "guides/CAPABILITIES.md": (
+                        "\ufeff| CV01 | a | b | OK |\n| CV02 | c | d | OK |\n"
+                    )
+                },
+                cv=None,
+            )
+            self.assertEqual(check(root), [])
+
+    def test_bom_before_fence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {"README.md": "\ufeff```\n[нет](missing.md)\n```\n"},
+            )
+            self.assertEqual(check(root), [])
+
+
 class HelpersTest(unittest.TestCase):
     def test_extract_links(self) -> None:
         text = "см. [док](a/b.md \"Заголовок\") и ![img](c.png)\nвторой [якорь](#x)\n"
@@ -250,6 +420,21 @@ class HelpersTest(unittest.TestCase):
             links,
             [(1, "a/b.md"), (1, "c.png"), (2, "#x")],
         )
+
+    def test_mask_non_prose_preserves_length_and_lines(self) -> None:
+        text = (
+            "```\n[нет](a.md)\n```\n"
+            "`[x](b.md)`\n"
+            "<!-- [y](c.md) -->\n"
+            "[z](d.md)\n"
+        )
+        masked = mask_non_prose(text)
+        self.assertEqual(len(masked), len(text))
+        self.assertEqual(masked.count("\n"), text.count("\n"))
+        self.assertNotIn("a.md", masked)
+        self.assertNotIn("b.md", masked)
+        self.assertNotIn("c.md", masked)
+        self.assertIn("[z](d.md)", masked)
 
     def test_is_external(self) -> None:
         self.assertTrue(is_external("https://example.com"))
@@ -278,6 +463,41 @@ class MainTest(unittest.TestCase):
                 code = main(["--root", str(root)])
             self.assertEqual(code, 1)
             self.assertIn("missing.md", err.getvalue())
+
+
+class RobustnessTest(unittest.TestCase):
+    """Ошибки чтения и странные пути не роняют прогон."""
+
+    def test_invalid_utf8_file_reported_not_crash(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp), {"README.md": "ок\n"})
+            (root / "broken.md").write_bytes(b"\xff\xfe\x00[")
+            problems = check(root)
+            self.assertTrue(any("broken.md" in p for p in problems), problems)
+
+    def test_invalid_utf8_capabilities_reported_not_crash(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp), {}, cv=None)
+            capabilities = root / "guides" / "CAPABILITIES.md"
+            capabilities.parent.mkdir(parents=True, exist_ok=True)
+            capabilities.write_bytes(b"\xff\xfe\x00")
+            problems = check(root)
+            self.assertTrue(any("CAPABILITIES.md" in p for p in problems), problems)
+
+    def test_nul_in_link_destination_reported_not_crash(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp), {"README.md": "[x](bad\x00path.md)\n"})
+            problems = check(root)
+            self.assertEqual(len(problems), 1)
+            self.assertIn("README.md:1:", problems[0])
+
+    def test_nul_in_content_ok(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {"README.md": "текст\x00[ok](a.md)\n", "a.md": "# a\n"},
+            )
+            self.assertEqual(check(root), [])
 
 
 if __name__ == "__main__":

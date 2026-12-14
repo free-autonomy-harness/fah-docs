@@ -13,9 +13,13 @@
    только inline-ссылки ``[текст](dest)`` / ``![alt](dest)``, в том числе
    с dest в угловых скобках (``<path with spaces>``) и с необязательным
    title после dest. Reference-style ссылки в репозитории не используются.
+    Fenced code, inline code и HTML-комментарии прозой не считаются:
+    ссылки в них не проверяются (``mask_non_prose``). Из dest сначала
+    отбрасываются ``#якорь`` и ``?query``, затем выполняется %XX-декодирование.
 
 2. **Нумерация CVxx в ``guides/CAPABILITIES.md``**: строки таблицы
-   (``| CVnn | ...``) вне fenced code должны образовывать непрерывную
+   (``| CVnn | ...``) вне fenced code и HTML-комментариев должны
+   образовывать непрерывную
    упорядоченную последовательность ``CV01..CVN``. ``CV00`` недопустим;
    пропуски, дубликаты и нарушение порядка сообщаются отдельно.
 
@@ -77,6 +81,133 @@ FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})(.*)$")
 CAPABILITIES_REL = Path("guides") / "CAPABILITIES.md"
 
 
+def _mask_keep_newlines(segment: str) -> str:
+    """Пробелы вместо всех символов сегмента, кроме переводов строк."""
+    return "".join(ch if ch in "\r\n" else " " for ch in segment)
+
+
+def _fence_line(line: str) -> str:
+    """Строка для распознавания fence: без blockquote-префикса и отступа.
+
+    Fence может стоять в list-item (``  ``` ``) или в blockquote
+    (``> ``` ``, ``> > ``` ``): снимаем все ``>``-префиксы и ведущие
+    пробелы, после чего маркер ловится обычным ``FENCE_RE``.
+    """
+    stripped = line.lstrip()
+    while stripped.startswith(">"):
+        stripped = stripped[1:].lstrip()
+    return stripped
+
+
+def mask_fenced_code(text: str) -> str:
+    """Заменить fenced code blocks (``` / ~~~) пробелами.
+
+    Fence распознаётся и внутри list-item/blockquote (``_fence_line``).
+    Длина текста и переводы строк сохраняются; незакрытый fence считается
+    закрытым в конце файла.
+    """
+    parts: list[str] = []
+    fence_char: str | None = None
+    fence_length = 0
+    for raw_line in text.splitlines(keepends=True):
+        line = raw_line.rstrip("\r\n")
+        newline = raw_line[len(line) :]
+        match = FENCE_RE.match(_fence_line(line))
+        if fence_char is None:
+            if match is not None:
+                fence_char = match.group(1)[0]
+                fence_length = len(match.group(1))
+                parts.append(_mask_keep_newlines(line) + newline)
+            else:
+                parts.append(raw_line)
+            continue
+        parts.append(_mask_keep_newlines(line) + newline)
+        if (
+            match is not None
+            and match.group(1)[0] == fence_char
+            and len(match.group(1)) >= fence_length
+            and not match.group(2).strip()
+        ):
+            fence_char = None
+            fence_length = 0
+    return "".join(parts)
+
+
+def mask_inline_code(text: str) -> str:
+    """Заменить inline-code spans (`...`, ``...``, ```...```) пробелами.
+
+    Спан открывается серией из N backtick'ов и закрывается ближайшей
+    серией ровно из N; незакрытая серия остаётся как есть. Переводы строк
+    внутри спана сохраняются.
+    """
+    chars = list(text)
+    index = 0
+    length = len(text)
+    while index < length:
+        if text[index] != "`":
+            index += 1
+            continue
+        run_end = index
+        while run_end < length and text[run_end] == "`":
+            run_end += 1
+        run_length = run_end - index
+        cursor = run_end
+        close_end = -1
+        while cursor < length:
+            if text[cursor] != "`":
+                cursor += 1
+                continue
+            candidate_end = cursor
+            while candidate_end < length and text[candidate_end] == "`":
+                candidate_end += 1
+            if candidate_end - cursor == run_length:
+                close_end = candidate_end
+                break
+            cursor = candidate_end
+        if close_end == -1:
+            index = run_end
+            continue
+        chars[index:close_end] = [
+            ch if ch in "\r\n" else " " for ch in text[index:close_end]
+        ]
+        index = close_end
+    return "".join(chars)
+
+
+def mask_html_comments(text: str) -> str:
+    """Заменить HTML-комментарии (``<!-- ... -->``) пробелами.
+
+    Многострочный комментарий маскируется целиком, незакрытый — до конца
+    текста. Переводы строк сохраняются.
+    """
+    parts: list[str] = []
+    index = 0
+    while True:
+        start = text.find("<!--", index)
+        if start == -1:
+            parts.append(text[index:])
+            return "".join(parts)
+        parts.append(text[index:start])
+        end = text.find("-->", start + 4)
+        stop = len(text) if end == -1 else end + 3
+        parts.append(_mask_keep_newlines(text[start:stop]))
+        index = stop
+
+
+def mask_block(text: str) -> str:
+    """Маска block-level non-prose: fenced code + HTML-комментарии."""
+    return mask_html_comments(mask_fenced_code(text))
+
+
+def mask_non_prose(text: str) -> str:
+    """Маска non-prose перед поиском ссылок.
+
+    Порядок: fenced code → inline code → HTML-комментарии. Длина текста и
+    переводы строк сохраняются, поэтому номера строк в отчётах исходные.
+    """
+    return mask_html_comments(mask_inline_code(mask_fenced_code(text)))
+
+
 def iter_markdown_files(root: Path) -> list[Path]:
     """Все *.md под root, кроме явных служебных каталогов.
 
@@ -103,42 +234,20 @@ def extract_links(text: str) -> list[tuple[int, str]]:
 
 
 def iter_unfenced_lines(text: str) -> list[tuple[int, str]]:
-    """Строки вне fenced code blocks как ``(номер строки, текст)``.
+    """Строки вне fenced code и HTML-комментариев как ``(номер строки, текст)``.
 
-    Номер исходной строки сохраняется, чтобы ошибки CV можно было искать в
-    исходном файле. Незакрытый fence считается закрытым в конце файла.
+    Маскировка (``mask_block``) сохраняет длину строк и переводы строк:
+    замаскированные фрагменты заменены пробелами, нумерация исходная.
     """
-    result: list[tuple[int, str]] = []
-    fence_char: str | None = None
-    fence_length = 0
-
-    for line_number, raw_line in enumerate(text.splitlines(), start=1):
-        line = raw_line.rstrip("\r\n")
-        match = FENCE_RE.match(line)
-        if fence_char is None:
-            if match is not None:
-                marker = match.group(1)
-                fence_char = marker[0]
-                fence_length = len(marker)
-                continue
-            result.append((line_number, line))
-            continue
-
-        if (
-            match is not None
-            and match.group(1)[0] == fence_char
-            and len(match.group(1)) >= fence_length
-            and not match.group(2).strip()
-        ):
-            fence_char = None
-            fence_length = 0
-
-    return result
+    return [
+        (line_number, line)
+        for line_number, line in enumerate(mask_block(text).splitlines(), start=1)
+    ]
 
 
 def _split_fragment(dest: str) -> str:
-    """Отбросить #якорь (якоря не проверяем)."""
-    return dest.split("#", 1)[0]
+    """Отбросить #якорь и ?query (не проверяются)."""
+    return dest.split("#", 1)[0].split("?", 1)[0]
 
 
 def is_external(dest: str) -> bool:
@@ -155,15 +264,24 @@ def check_links(root: Path, md_path: Path) -> list[str]:
         rel = md_path.relative_to(root)
     except ValueError:
         rel = md_path
-    text = md_path.read_text(encoding="utf-8")
-    for line, dest in extract_links(text):
+    try:
+        text = md_path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as error:
+        return [f"{rel}: не удалось прочитать файл: {error}"]
+    for line, dest in extract_links(mask_non_prose(text)):
         if is_external(dest):
             continue
         target = _split_fragment(dest).strip()
         if not target:
-            continue  # чистая #якорь
+            continue  # чистая #якорь или ?query
         target = _percent_decode(target)
-        resolved = (md_path.parent / target).resolve()
+        try:
+            resolved = (md_path.parent / target).resolve()
+        except (OSError, ValueError) as error:
+            problems.append(
+                f"{rel}:{line}: некорректный путь ссылки: {dest!r} ({error})"
+            )
+            continue
         try:
             resolved.relative_to(root)
         except ValueError:
@@ -190,7 +308,10 @@ def check_capabilities(root: Path) -> list[str]:
     path = root / CAPABILITIES_REL
     if not path.is_file():
         return [f"{CAPABILITIES_REL}: файл не найден"]
-    text = path.read_text(encoding="utf-8")
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as error:
+        return [f"{CAPABILITIES_REL}: не удалось прочитать файл: {error}"]
     numbers: list[int] = []
     for _line_number, line in iter_unfenced_lines(text):
         match = CV_ROW_RE.match(line)
@@ -200,7 +321,7 @@ def check_capabilities(root: Path) -> list[str]:
     if not numbers:
         return [
             f"{CAPABILITIES_REL}: не найдено ни одной строки таблицы CVxx "
-            "вне fenced code"
+            "вне fenced code и комментариев"
         ]
 
     for invalid in sorted(n for n in set(numbers) if n == 0):
