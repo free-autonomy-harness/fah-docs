@@ -15,13 +15,22 @@
 | Модуль | ваш отдельный репозиторий | `module.yml`, entrypoint, healthcheck, тесты, README |
 
 Модуль — это отдельный репо-плагин. Он подключается к шине записью в реестр,
-а не правкой кода ядра. Ядро читает реестр и вызывает модули по их
-entrypoint; `fah-connection` хранит события и раздаёт их подписчикам;
-`fah-console` показывает ленту и список модулей.
+а не правкой кода ядра. Ядро (`fah-core`) задаёт и валидирует канонический
+контракт манифеста и реестра (`scripts/module_manifest.py`), но само модули
+не запускает. Реестр читает шина: `fah_connection/modules.py` загружает
+`modules.json`, вызывает entrypoint и healthcheck модулей; `fah-connection`
+хранит события и раздаёт их подписчикам; `fah-console` показывает ленту и
+список модулей.
 
 ## 1. Статус: что уже работает и что ещё нет
 
 Проверено по коду `origin/main` на 2026-12-14.
+
+> **Про `hello-export`.** На `main` шины модуля `hello-export` ещё нет: он
+> появится после merge PR `fah-connection#3` (сейчас в ветке
+> `feat/hello-export-e2e`). Всё, что в гайде помечено «целевое» или
+> «после PR#3», на `main` не работает. Реальные примеры для `main` даны на
+> модулях `console` и `telegram`; `hello-export` остаётся целевым эталоном.
 
 ### Уже работает
 
@@ -92,6 +101,10 @@ entrypoint; `fah-connection` хранит события и раздаёт их 
 (докстринг модуля и код — единственный авторитет; JSON-схема зеркалит его
 для редакторов). Верхний уровень YAML — строго mapping с разрешёнными
 ключами.
+
+Пример ниже — целевой: каталог `modules/hello-export/` появится после merge
+PR `fah-connection#3`; на `main` такого модуля нет. Сам манифест описан в
+канонической форме ядра.
 
 ```yaml
 name: hello-export
@@ -186,8 +199,10 @@ python3 -m scripts.module_manifest /path/to/hello-export/module.yml
 - Манифест и файл entrypoint должны физически существовать в checkout:
   валидатор резолвит `manifest` от каталога реестра и `entrypoint` от
   каталога манифеста. Поэтому пока нет загрузчика `repo@sha`, код модуля
-  должен быть вендорен в `fah-connection` рядом с манифестом (эталон —
-  `hello-export` в шине).
+  должен быть вендорен в `fah-connection` рядом с манифестом. На `main`
+  вендоренных модулей с манифестом нет: реестр состоит из инлайн-записей
+  `console` и `telegram`. Эталон `hello-export` с каталогом
+  `modules/hello-export/` появится после merge PR `fah-connection#3`.
 
 Проверка реестра:
 
@@ -250,14 +265,20 @@ GitHub, `readme`/`entrypoint` — в blob-ссылки. Это read-модель
 | `id` | нет | строка или целое → строка; главный идентификатор |
 | `run_id` | нет | строка или целое → строка; fallback-идентификатор |
 
-Всё остальное из payload отбрасывается: в store не попадают ни лишние поля,
-ни значения секретов. Событие без `id`/`run_id` сохраняется, но не может быть
-дедуплицировано.
+Всё остальное из payload отбрасывается: лишние поля в store не попадают.
+Но значения разрешённых полей (`type`, `title`, `detail`, `url`, `source`)
+`normalize_event` на текущем `main` не редактирует: если продюсер положил
+секрет в текст события, он окажется в store. Редакция секретов (по известным
+значениям и query-параметрам URL) появится в PR `fah-connection#3`; до этого
+не кладите секреты в поля события. Событие без `id`/`run_id` сохраняется, но
+не может быть дедуплицировано.
 
 Отдельно: producer-side `harness-core/scripts/event_store.py` добавляет поле
-`schema: "fah-event/v1"`, требует цифровой `run_id` и умеет выводить `id` из
-`run_id` или хэша содержимого. Единого store пока два кода; решение
-владельца — один store организации в `fah-connection`.
+`schema: "fah-event/v1"`, вырезает секреты по значению и query-параметру и
+выводит `id` из `run_id` или хэша содержимого. `run_id` опционален: если он
+передан, требуется только цифровая форма, иначе `id` считается от хэша. Единого
+store пока два кода; решение владельца — один store организации в
+`fah-connection`.
 
 ### Идемпотентность
 
@@ -308,8 +329,10 @@ def event_key(event: dict) -> str:
 ### Изоляция падений
 
 - Один модуль не может отменить append или остановить других.
-- Обработчик получает копию события и не должен рассчитывать, что его
-  мутация что-то изменит у следующего модуля.
+- Обработчик получает поверхностную копию события (`dict(event)`): замена
+  или удаление ключей верхнего уровня не видны следующему модулю, но
+  вложенные объекты и списки общие — их мутация видна следующему модулю.
+  Считайте событие read-only и копируйте вложенные структуры, если меняете их.
 - Не полагайтесь на порядок модулей и на их глобальное состояние.
 - Долгая работа блокирует dispatch: на `main` всё выполняется в процессе
   шины, а в целевом subprocess-режиме вы упрётесь в таймаут.
@@ -364,14 +387,20 @@ healthcheck:
   timeout_seconds: 5
 ```
 
-Требования:
+Требования контракта (и хорошая практика независимо от рантайма):
 
 - command-строка не содержит `$`, backtick, переводов строки и имён
   `required_secrets` — интерполяция окружения запрещена контрактом;
-- healthcheck не имеет доступа к секретам и не должен их требовать;
+- healthcheck не должен требовать секреты и обязан работать без них;
 - healthcheck быстрый, без побочных эффектов и без обязательной сети;
-- `false`/исключение/таймаут = `unhealthy`, модуль пропускается;
 - `enabled: false` = `disabled`, healthcheck не вызывается.
+
+Что делает текущий рантайм шины на `main`: healthcheck задаётся как
+`package.module:function`, вызывается **в процессе шины**, получает полное
+окружение шины (включая секреты) и **не ограничен таймаутом**; `false` или
+исключение = `unhealthy`, модуль пропускается. Изоляция healthcheck в
+subprocess с таймаутом и только собственными переменными модуля — целевое
+поведение (решение владельца 2026-12-14), на `main` оно не реализовано.
 
 Текущий рантайм шины вместо форм ядра ждёт `package.module:function`,
 возвращающую не-`False`. Держите healthcheck маленьким и совместимым с обеими
@@ -411,18 +440,17 @@ healthcheck:
 
 ## 8. Локальное тестирование
 
-В чистом checkout `fah-connection`:
+В чистом checkout `fah-connection` (ветка `main`):
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-Сквозной smoke шины (значения переменных — пример):
+Сквозной smoke шины на текущем `main` (значения переменных — пример):
 
 ```bash
 export FAH_EVENT_STORE=/tmp/fah/events.jsonl
-export FAH_MODULES=/tmp/fah/modules.json
-export FAH_HELLO_EXPORT_OUT=/tmp/fah/hello-export.jsonl
+export FAH_MODULES=/path/to/fah-connection/modules.json
 
 EVENT_JSON='{"type":"daily_digest","title":"local smoke","id":"local-1"}' \
   python3 -m fah_connection.bus
@@ -431,37 +459,65 @@ EVENT_JSON='{"type":"daily_digest","title":"local smoke","id":"local-1"}' \
 - `FAH_EVENT_STORE` — путь к JSONL event-store (иначе `data/events.jsonl`
   в репо шины).
 - `FAH_MODULES` — путь к реестру модулей (иначе `modules.json` в корне
-  шины).
+  шины). На `main` в нём `console` и `telegram`.
+- `EVENT_JSON` — сырое событие; `fah_connection.bus` нормализует его,
+  пишет в store и раздаёт подписчикам.
+
+Ожидаемый вывод на `main` (проверено реальным запуском):
+
+```text
+[daily_digest] local smoke
+event-store: appended
+console: delivered
+telegram: missing-secrets
+```
+
+Первая строка — рендер события `console`-consumer'ом. `telegram` без
+`TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` даёт `missing-secrets`; событие при
+этом уже в store. Повтор с тем же `id`:
+
+```text
+event-store: duplicate
+```
+
+Проверка остальных состояний на `main`:
+
+```bash
+# health-check реестра: console: healthy, telegram: healthy
+python3 -m fah_connection.modules --registry "$FAH_MODULES" --health
+
+# лента глазами console-consumer
+python3 -m fah_connection.console --store "$FAH_EVENT_STORE"
+```
+
+### Целевой пример: `hello-export` (после PR#3)
+
+`hello-export` появится после merge PR `fah-connection#3` (сейчас в ветке
+`feat/hello-export-e2e`). На `main` следующий запуск не работает: модуля и
+его `FAH_HELLO_EXPORT_OUT` ещё нет.
+
+```bash
+export FAH_HELLO_EXPORT_OUT=/tmp/fah/hello-export.jsonl
+
+EVENT_JSON='{"type":"daily_digest","title":"local smoke","id":"local-1"}' \
+  python3 -m fah_connection.bus
+```
+
 - `FAH_HELLO_EXPORT_OUT` — **не** переменная шины: это пример
   module-specific конфигурации эталонного `hello-export`, которую модуль
   объявляет в своём `required_secrets`. Для своего модуля используйте свои
   имена.
-- `EVENT_JSON` — сырое событие; `fah_connection.bus` нормализует его,
-  пишет в store и раздаёт подписчикам.
 
-Ожидаемый вывод (проверено):
+Ожидаемый вывод (целевой, после PR#3; на `main` не проверялся):
 
 ```text
 event-store: appended
 hello-export: delivered
 ```
 
-Повтор с тем же `id`:
-
-```text
-event-store: duplicate
-```
-
-Проверка остальных состояний:
+Без обязательной переменной модуль пропускается, но событие уже в store:
 
 ```bash
-# health-check реестра
-python3 -m fah_connection.modules --registry "$FAH_MODULES" --health
-
-# лента глазами console-consumer
-python3 -m fah_connection.console --store "$FAH_EVENT_STORE"
-
-# без обязательной переменной модуль пропускается, но событие уже в store
 unset FAH_HELLO_EXPORT_OUT
 EVENT_JSON='{"type":"daily_digest","title":"no secret","id":"local-2"}' \
   python3 -m fah_connection.bus
@@ -506,9 +562,11 @@ subprocess-режиме упирается в таймаут. Правильно
 могут выключить или переписать. Правильно: модули общаются только
 событиями шины; ваш модуль самодостаточен.
 
-**Не мутировать событие.** Обработчик получает копию; изменение словаря не
-увидит никто, кроме вас, и оно исказит вашу же идемпотентность. Считайте
-событие read-only.
+**Не мутировать событие.** Обработчик получает только поверхностную копию
+(`dict(event)`): изменение вложенных объектов увидит следующий модуль, а
+замену ключей верхнего уровня — нет; в обоих случаях это исказит вашу
+идемпотентность. Считайте событие read-only и при необходимости копируйте
+его глубоко.
 
 **Не глотать ошибки.** Плохо: `try: ... except Exception: return True`.
 Шина запишет `delivered`, хотя ничего не произошло. Правильно: `False` или
@@ -547,7 +605,9 @@ subprocess-режиме упирается в таймаут. Правильно
 Шина (`fah-connection`, ветка `main`):
 
 - `README.md` — контракт события, store и реестра;
-- `module.yml` — шаблон манифеста leaf-модуля (`hello-export`);
+- `module.yml` — шаблон манифеста leaf-модуля (`hello-export`) в
+  рантайм-формате шины (`entrypoint`/`healthcheck` как
+  `package.module:function`; канон ядра — раздел 2);
 - `modules.json` — текущий инлайн-реестр (`console`, `telegram`);
 - `fah_connection/event_store.py` — нормализация и идемпотентный append;
 - `fah_connection/bus.py` — store-first dispatch;
