@@ -626,13 +626,17 @@ github.com → callback → консоль открылась с сессией 
 выполнен обратный rename в `fah-core`/`fah-work`. Сейчас канонические
 имена — `fah-*`, старые имена редиректят на новые. Миграция
 Pages/`base_path`/callback консоли ещё **не выполнена** и остаётся незакрытым
-шагом: в `fah-core` main (`targets/console.yml`: Pages `url`/`base_path`) и в
-`fah-console` main (`BASE_PATH`/`LIVE_URL` в `src/config.ts`, от `BASE_PATH`
-производится OAuth callback/`redirect_uri`) по-прежнему `/harness-console/`.
+шагом: манифест в `fah-core` main уже обновлён — `fah-core#258` смержен
+2026-12-15T05:20:17Z (merge `7a6bacbb78f7b9721e44aa762c36c829c6a2baf9`):
+`targets/console.yml` уже `url`
+`https://free-autonomy-harness.github.io/fah-console/` и `base_path`
+`/fah-console/`; а в `fah-console` main (`BASE_PATH`/`LIVE_URL` в
+`src/config.ts`, от `BASE_PATH` производится OAuth callback/`redirect_uri`)
+по-прежнему `/harness-console/`.
 Поэтому живая страница `…/fah-console/` ссылается на ассеты
 `/harness-console/assets/*` (404), хотя сами ассеты лежат под
-`/fah-console/assets/*` (200). Этот шаг должны закрыть console auth+rename
-PR и манифест `fah-core#258`, которые пока не смержены; до их merge консоль
+`/fah-console/assets/*` (200). Этот шаг должен закрыть console auth+rename
+PR (`fah-console#21`), который пока не смержен; до его merge консоль
 готовой не считать. Ранее уже были переименованы `fah-connection`,
 `fah-chronicle`, `fah-verify`, `fah-manage-settings`; пользовательский `fain`
 не переименовывается. Сейчас канонические имена для всех трёх —
@@ -660,8 +664,11 @@ PR и манифест `fah-core#258`, которые пока не смерже
    после rename даёт 404, Pages сам не редиректит. Repo rename консоли
    выполнен, а миграция Pages `url`/`base_path` и callback (OAuth
    `redirect_uri` от `BASE_PATH`) ещё **не выполнена**: она остаётся
-   незакрытым шагом console auth+rename PR и манифеста `fah-core#258`
-   (`targets/console.yml`) и не считается готовой, пока эти ветки не смержены;
+   в части манифеста выполнена — `fah-core#258` смержен
+   2026-12-15T05:20:17Z (merge `7a6bacbb78f7b9721e44aa762c36c829c6a2baf9`,
+   `targets/console.yml` уже `…/fah-console/` и `/fah-console/`); остаток
+   остаётся незакрытым шагом console auth+rename PR (`fah-console#21`) и
+   не считается готовым, пока эта ветка не смержена;
 3. **точечное обновление ссылок**: заменить старые имена на канонические
    `fah-*` в `fah-core`, `fah-work`, `fah-console`, `fah-verify`,
    `fah-manage-settings`;
