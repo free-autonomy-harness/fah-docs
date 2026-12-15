@@ -618,13 +618,13 @@ github.com → callback → консоль открылась с сессией 
 
 ## 9. Переименование `core`/`work`/`console` → `fah-core`/`fah-work`/`fah-console` (CV156)
 
-Статус: `fah-console` переименована в `fah-console`
+Статус: `harness-console` → `fah-console`
 (каноническое имя — `fah-console`; старое `harness-console` редиректит на
 новое). Для `fah-core`/`fah-work` rename в `fah-*` был выполнен
-2026-12-14, но на окно восстановления trusted merger имена временно
-возвращены в `harness-core`/`harness-work`; после завершения merge-окна
-выполняется обратный rename в `fah-core`/`fah-work`, и только тогда старые
-имена снова редиректят на новые. Миграция
+2026-12-14, но на окно восстановления trusted merger имена core/work были
+временно возвращены в `harness-core`/`harness-work`; после завершения окна
+выполнен обратный rename в `fah-core`/`fah-work`. Сейчас канонические
+имена — `fah-*`, старые имена редиректят на новые. Миграция
 Pages/`base_path`/callback консоли ещё **не выполнена** и остаётся незакрытым
 шагом: в `fah-core` main (`targets/console.yml`: Pages `url`/`base_path`) и в
 `fah-console` main (`BASE_PATH`/`LIVE_URL` в `src/config.ts`, от `BASE_PATH`
@@ -635,10 +635,9 @@ Pages/`base_path`/callback консоли ещё **не выполнена** и 
 PR и манифест `fah-core#258`, которые пока не смержены; до их merge консоль
 готовой не считать. Ранее уже были переименованы `fah-connection`,
 `fah-chronicle`, `fah-verify`, `fah-manage-settings`; пользовательский `fain`
-не переименовывается. Имена в шагах ниже — по состоянию соответствующего
-репозитория: для консоли актуальное каноническое имя — `fah-console`; для
-core/work на текущий момент канонические имена — `harness-core`/
-`harness-work`, целевые после обратного rename — `fah-core`/`fah-work`.
+не переименовывается. Сейчас канонические имена для всех трёх —
+`fah-core`/`fah-work`/`fah-console`; старые `harness-core`/`harness-work`/
+`harness-console` редиректят на новые.
 Применять переименование **только вне активных agent/publish прогонов**.
 
 Публичная процедура (не зависит от локального файла или machine-specific
@@ -648,12 +647,13 @@ core/work на текущий момент канонические имена �
    `harness:active`; при наличии — остановиться и выбрать другое окно;
 2. **API rename**: для консоли rename уже выполнен
    (`harness-console` → `fah-console`); для core/work rename в `fah-*` был
-   выполнен 2026-12-14, но имена временно возвращены в
-   `harness-core`/`harness-work` на окно восстановления trusted merger —
-   после завершения merge-окна выполняется обратный rename
+   выполнен 2026-12-14, но на окно восстановления trusted merger имена
+   core/work были временно возвращены в `harness-core`/`harness-work`;
+   после завершения окна выполнен обратный rename
    (`harness-core` → `fah-core`, `harness-work` → `fah-work`;
    `PATCH /repos/{owner}/{repo}`; это отдельные rename — console не следует
-   из core/work). Для консоли отдельный дополнительный шаг: Pages-site
+   из core/work). Сейчас канонические имена — `fah-*`, старые имена
+   редиректят на новые. Для консоли отдельный дополнительный шаг: Pages-site
    переезжает на новый адрес — `url` =
    `https://free-autonomy-harness.github.io/fah-console/`, `base_path` =
    `/fah-console/` (обновляется вместе с шагом 3); старый `…/harness-console/`
