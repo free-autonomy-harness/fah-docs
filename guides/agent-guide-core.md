@@ -169,6 +169,10 @@ Cloudflare Worker для code-exchange OAuth (`/exchange`, алиас `/token`,
 делает владелец через `wrangler`, секреты `GITHUB_CLIENT_ID` и
 `GITHUB_CLIENT_SECRET` ставит через `wrangler secret put`. `ALLOWED_ORIGIN` —
 не секрет: это `[vars]` в `wrangler.toml`, применяется при `wrangler deploy`.
+Статус 2026-12-15: воркер задеплоен и проверен live (`OPTIONS /exchange` с
+origin консоли → 204, пустой `POST` → 400, чужой origin → 403); deploy нужен
+только при будущих изменениях кода/переменных, живой вход в консоль остаётся
+за владельцем.
 
 ## freellmapi (opt-in `llm: freellmapi`)
 
