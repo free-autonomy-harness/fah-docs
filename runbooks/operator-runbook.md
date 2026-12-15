@@ -142,7 +142,7 @@ bootstrap, младшие дубли закрывает; `core / issues-cleanup`
 `oauth-worker`, `fah-xyz`/`harness-xyz` — как есть; `extract_create_repo_name`
 достаёт и голый slug после фразы «создай репо …». Гейты прежние
 (`HARNESS_AUTOCREATE_REPOS=1` + дневной кап `HARNESS_AUTOCREATE_DAILY`),
-валидация `AUTO_SLUG_RE` сохранена. Живой факт: #166 (`oauth-worker`) —
+валидация `AUTO_SLUG_RE` сохранена. Живой факт: #166 (`oauth-worker-tool`) —
 triage create_repo отработал штатно.
 
 ## 2. Краны управления
@@ -568,46 +568,59 @@ App создаётся только в UI GitHub; client secret GitHub отда�
    (имя не критично: `fah-console` / `FAH Console` — факт из #81).
 2. Homepage URL = `https://free-autonomy-harness.github.io/fah-console/`
    (Pages URL из `core/targets/console.yml`, `deployment.url`).
-3. Authorization callback URL = тот же URL: `callbackUrl()` = origin +
-   `BASE_PATH` `/fah-console/` (`src/auth/oauth.ts`), то есть
-   `https://free-autonomy-harness.github.io/fah-console/`.
+3. Authorization callback URL = тот же URL: `defaultRedirectUri()` = origin +
+   `BASE_PATH` `/fah-console/` (`src/auth/webFlow.ts`; `GITHUB_AUTHORIZE_URL`
+   там же), то есть `https://free-autonomy-harness.github.io/fah-console/`.
+   `src/auth/oauth.ts` — Device Flow (запасной путь; из браузера упирается в
+   CORS, см. `DEVICE_FLOW_CORS_NOTE`).
 4. Публичный **Client ID** скопировать и ввести в консоль: поле на странице
-   входа (сохраняется в localStorage браузера `oauth:app-config`); публичное
-   значение допустимо и как переменная репо `fah-console`.
+   входа (сохраняется в localStorage браузера, ключ `oauth:app-config` с
+   префиксом приложения `fah-console:`); код читает его только из localStorage
+   (`src/auth/appConfig.ts`), repo variable для него не используется.
 5. **Client Secret — только в exchange-сервис** (серверный обмен
    code→token); в Pages/репо/конфиг фронтенда — запрещено.
 6. Scope по коду: `read:user public_repo` (`OAUTH_SCOPE` в
-   `src/auth/oauth.ts`; private-репо не запрашиваются).
+   `src/auth/oauth.ts`; private-репо не запрашиваются). Операторский reauth
+   (блок ключей) добавляет классический `repo` (`OPERATOR_OAUTH_SCOPE`; без
+   него Actions secrets/variables API отвечает 403); `workflow`/`read:org`
+   код не запрашивает.
 
-Статус: App `fah-console` создан, Client ID есть (факт в `fah-core#81`,
-2026-12-11; в инвентаре ниже строка от 2026-12-11 говорит «ещё не создан» —
-расхождение зафиксировано, не исправлено здесь), но в консоль clientId ещё
-не введён. Срок по спринту — **до 12-13**; если к checkpoint 12-14 решения
-нет — #74 уходит в буфер, консоль остаётся в degraded-режиме.
+Статус (2026-12-15): App `fah-console` создан, публичный Client ID есть
+(`fah-core#81`, 2026-12-11). Задачи #81 (Device Flow) и #74 (вход +
+персональные данные) закрыты реализацией; `fah-console#21` добавил web flow
+и операторский reauth. Спринтовый срок «до 12-13» прошёл. Client ID живёт
+только в localStorage браузера оператора, поэтому его ввод из репозитория
+не проверить; живой вход владельца не подтверждён (§8.4), и до него
+консоль остаётся в degraded-режиме.
 
-### 8.3 `exchangeUrl` и serverless OAuth — решение принято: `oauth-worker` (#166)
+### 8.3 `exchangeUrl` и serverless OAuth — `oauth-worker-tool` (#166)
 
 - Текущая реализация требует `exchangeUrl` (адрес exchange-прокси): без
   него callback падает с `config_missing`, вход не завершается.
-- **Решение принято 2026-12-12 (`fah-core#166`)**: отдельный репо
-  **`oauth-worker`** (имя как есть, без принудительного префикса —
-  `a44d376`/CV174) — Cloudflare Worker для server-side обмена
-  code→token. **Client Secret лежит только в воркере** (секрет воркера),
-  во фронтенде/Pages/репо — по-прежнему запрещено (`no-client-secrets` в
+- **Решение принято 2026-12-12 (`fah-core#166`), репо создан**: канонический
+  target-репо — **`oauth-worker-tool`**
+  (`free-autonomy-harness/oauth-worker-tool`, без префикса
+  `fah-`/`harness-`; target-манифест `targets/oauth-worker-tool.yml` в
+  `fah-core`) — Cloudflare Worker для server-side обмена code→token.
+  **Client Secret лежит только в воркере** (секрет воркера), во
+  фронтенде/Pages/репо — по-прежнему запрещено (`no-client-secrets` в
   `core/targets/console.yml`).
-- Агент задачи пишет в репо `worker.js` + `wrangler.toml`; **deploy воркера —
-  руками владельца** (`wrangler deploy`). После deploy публичный URL воркера
+- В репо уже есть `worker.js` (`POST /exchange`, алиас `/token`,
+  `GET /health`), `wrangler.toml`, README, offline-тесты и CI. **Deploy
+  воркера — руками владельца**: `npx wrangler login` → `ALLOWED_ORIGIN` в
+  `wrangler.toml` (только origin `https://free-autonomy-harness.github.io`,
+  без `/fah-console/` и слэша на конце) → `npx wrangler deploy` →
+  `npx wrangler secret put GITHUB_CLIENT_ID` и `GITHUB_CLIENT_SECRET`. После
+  deploy URL воркера (`https://oauth-worker-tool.<account>.workers.dev/exchange`)
   вводится как `exchangeUrl` в консоль (localStorage `oauth:app-config` на
-  странице входа или repo variable `fah-console`).
-- Задача `fah-core#81` (open, `harness:task`, в очереди на 2026-12-12):
-  реализация воркера и привязка `exchangeUrl`. Задача `fah-core#74`
-  (open): OAuth-вход + личные хроника/права текущего пользователя.
-  Статус: **в работе** — до живого входа консоль остаётся в degraded-режиме
-  (§8.1), не считать сделанным.
-- Статусы задач консоли на 2026-12-12 (вечер): #65 — **done** (PR
-  `fah-console#6` merged, закрыта `harness:done`), #80 — **закрыт**;
-  #66 — dry-run per-issue (`1adfd71`) снял конфликт: publish resume,
-  runs success 11:36, PR#7 на merge.
+  странице входа).
+- Референсная серверная реализация того же контракта лежит в `fah-console`
+  main: `oauth_exchange_server.py` (stdlib Python, `POST /token`,
+  `EXCHANGE_ALLOWED_ORIGINS`); она не заменяет deploy воркера.
+- #81 (Device Flow) и #74 (вход + персональные данные) закрыты, #166 закрыт
+  после создания `oauth-worker-tool`. Статус: **в работе** — остаются deploy
+  воркера и живой вход владельца; до него консоль в degraded-режиме (§8.1),
+  готовой не считать.
 
 ### 8.4 Критерий готовности OAuth-входа
 
@@ -625,19 +638,17 @@ github.com → callback → консоль открылась с сессией 
 временно возвращены в `harness-core`/`harness-work`; после завершения окна
 выполнен обратный rename в `fah-core`/`fah-work`. Сейчас канонические
 имена — `fah-*`, старые имена редиректят на новые. Миграция
-Pages/`base_path`/callback консоли ещё **не выполнена** и остаётся незакрытым
-шагом: манифест в `fah-core` main уже обновлён — `fah-core#258` смержен
-2026-12-15T05:20:17Z (merge `7a6bacbb78f7b9721e44aa762c36c829c6a2baf9`):
-`targets/console.yml` уже `url`
-`https://free-autonomy-harness.github.io/fah-console/` и `base_path`
-`/fah-console/`; а в `fah-console` main (`BASE_PATH`/`LIVE_URL` в
-`src/config.ts`, от `BASE_PATH` производится OAuth callback/`redirect_uri`)
-по-прежнему `/harness-console/`.
-Поэтому живая страница `…/fah-console/` ссылается на ассеты
-`/harness-console/assets/*` (404), хотя сами ассеты лежат под
-`/fah-console/assets/*` (200). Этот шаг должен закрыть console auth+rename
-PR (`fah-console#21`), который пока не смержен; до его merge консоль
-готовой не считать. Ранее уже были переименованы `fah-connection`,
+Pages/`base_path`/callback консоли **выполнена**: `fah-console#21` смержен
+2026-12-15 (main `67716b4549b2`), `BASE_PATH`/`LIVE_URL` в `src/config.ts` =
+`/fah-console/` и `https://free-autonomy-harness.github.io/fah-console/`;
+deploy-workflow на merge-SHA зелёный. Живая страница `…/fah-console/` отдаёт
+200 и ссылается на ассеты `/fah-console/assets/*` (200), старый
+`…/harness-console/` — 404 (Pages сам не редиректит). Манифест в `fah-core`
+main совпадает: `fah-core#258` смержен 2026-12-15T05:20:17Z (merge
+`7a6bacbb78f7b9721e44aa762c36c829c6a2baf9`), `targets/console.yml` уже
+`url` `…/fah-console/` и `base_path` `/fah-console/`. Остаются deploy
+exchange-воркера (§8.3) и живой вход владельца (§8.4); до живого входа
+консоль готовой не считать. Ранее уже были переименованы `fah-connection`,
 `fah-chronicle`, `fah-verify`, `fah-manage-settings`; пользовательский `fain`
 не переименовывается. Сейчас канонические имена для всех трёх —
 `fah-core`/`fah-work`/`fah-console`; старые `harness-core`/`harness-work`/
@@ -657,18 +668,14 @@ PR (`fah-console#21`), который пока не смержен; до его 
    (`harness-core` → `fah-core`, `harness-work` → `fah-work`;
    `PATCH /repos/{owner}/{repo}`; это отдельные rename — console не следует
    из core/work). Сейчас канонические имена — `fah-*`, старые имена
-   редиректят на новые. Для консоли отдельный дополнительный шаг: Pages-site
-   переезжает на новый адрес — `url` =
+   редиректят на новые. Для консоли Pages-site переехал: `url` =
    `https://free-autonomy-harness.github.io/fah-console/`, `base_path` =
-   `/fah-console/` (обновляется вместе с шагом 3); старый `…/harness-console/`
-   после rename даёт 404, Pages сам не редиректит. Repo rename консоли
-   выполнен, а миграция Pages `url`/`base_path` и callback (OAuth
-   `redirect_uri` от `BASE_PATH`) ещё **не выполнена**: она остаётся
-   в части манифеста выполнена — `fah-core#258` смержен
-   2026-12-15T05:20:17Z (merge `7a6bacbb78f7b9721e44aa762c36c829c6a2baf9`,
-   `targets/console.yml` уже `…/fah-console/` и `/fah-console/`); остаток
-   остаётся незакрытым шагом console auth+rename PR (`fah-console#21`) и
-   не считается готовым, пока эта ветка не смержена;
+   `/fah-console/`, callback (`redirect_uri` от `BASE_PATH`) мигрирован
+   вместе с `fah-console#21` (main `67716b45`, 2026-12-15); манифест
+   `targets/console.yml` в `fah-core` main совпадает (`fah-core#258`, merge
+   `7a6bacbb`); старый `…/harness-console/` даёт 404, Pages сам не
+   редиректит. Вход в консоль ещё не готов: остаются deploy
+   exchange-воркера (§8.3) и живой вход владельца (§8.4);
 3. **точечное обновление ссылок**: заменить старые имена на канонические
    `fah-*` в `fah-core`, `fah-work`, `fah-console`, `fah-verify`,
    `fah-manage-settings`;
@@ -898,7 +905,7 @@ endpoint'е. Варианты:
 | Хроника: merge PR хроники | раньше — каждый день | **больше не ручной** — с 2026-12-08 автономный режим: cron ежечасно (`17 * * * *`), `sync --merge` мержит свой PR сам; при dirty — fail-soft (PR остаётся открытым, следующий прогон смержит) | Ничего делать не нужно. Если PR завис (fail-soft не сработал) — открыть PR в `fah-chronicle` (ветка `harness/chronicle`), проверить diff, смержить | **сделано** (CV121 = OK, commit `941b52a`) |
 | Запуск мета-редактора `core / harness-edit` | когда в память попал новый урок, который хочется превратить в правку харнеса | **не автоматизировано** — workflow поддерживает `workflow_dispatch` и `repository_dispatch`, но отправителя события типа `harness-edit` в коде нет (в репозиториях встречаются только `meta-review`, `verify-ref`, `verify-live`, `verify-patch`): живой прогон 2026-12-08 (CV122) был ручным запуском | Actions → `core / harness-edit` → Run workflow (`lesson_id`, `component`, `patch_file`/`inline_diff`) → дальше ревьюер и merger отработают сами | **не автоматизировано** (см. кандидат «авто-отправка dispatch после публикации урока») |
 | Ничего в target-репо руками (включая workflow) | всегда | **правило владельца** (CV115): в target-репо пишет только харнес через issue → PR; ручной `news-update.yml` в fain был удалён как нарушение | Любую правку в target оформлять issue в `fah-core` с `target:<alias>`; для fain автообновление ленты — задача `fah-core#54`: workflow `.github/workflows/news-update.yml` живёт в fain и добавляется harness-PR | **сделано** (правило записано в плане, нарушение откачено коммитом `8fe14a44c6`; задача #54 **выполнена** — PR `fain#5` смержен 2026-12-10 через `allow_guard_paths`, CV142) |
-| GitHub OAuth App для console (P6): создать App в GitHub и ввести публичный `clientId` в консоли | один раз, до первого живого login в `fah-console` (сайт live с 2026-12-10, но ручной вход владельцем не проверялся — оговорка CV147/CV155) | **API-невозможно** — OAuth App создаётся только в UI GitHub, client secret GitHub отдаёт только в UI; по контракту кода (`src/auth/appConfig.ts`) во frontend допустимы только публичные `clientId` и `exchangeUrl` — client secret в Pages/репо запрещён | GitHub → Settings → Developer settings → OAuth Apps → **New OAuth App**: Application name `fah-console`; Homepage URL `https://free-autonomy-harness.github.io/fah-console/`; Authorization callback URL тот же — `callbackUrl()` = origin + `BASE_PATH` (`/fah-console/`), то есть `https://free-autonomy-harness.github.io/fah-console/` (`src/auth/oauth.ts`). Client ID скопировать и ввести на странице входа console (публичный `clientId`). Client Secret — **только в exchange-сервис** (серверный обмен code→token), не в Pages/репо/конфиг фронтенда. Scopes: в коде по умолчанию запрашивается `read:user` (`OAUTH_SCOPE`, `GITHUB_AUTHORIZE_URL` в `src/auth/oauth.ts`); для полной console нужны `repo`, `workflow`, при необходимости `read:org`. `exchangeUrl` (адрес exchange-прокси) **обязателен в текущей реализации** — без него callback не завершится (`config_missing` / «exchange endpoint is not configured»). Для чистого static без своего exchange-сервиса надо отдельно оценить Device Flow или внешний exchange — **пока не готовое решение, не выдавать за сделанное**. Проверка после настройки: live login → callback → console открывается, ошибки API 401/403 не маскируются. **2026-12-12:** exchange закроет отдельный репо `oauth-worker` (#166, имя как есть по `a44d376`/CV174; Cloudflare Worker; `worker.js` + `wrangler.toml` пишет агент, deploy — владелец), см. §8.3 | **не сделано** (2026-12-11): ручной шаг владельца; App `fah-console` создан, clientId в консоль ещё не введён (§8.2) |
+| GitHub OAuth App для console (P6): создать App в GitHub и ввести публичный `clientId` в консоли | один раз, до первого живого login в `fah-console` (сайт live с 2026-12-10, но ручной вход владельцем не проверялся — оговорка CV147/CV155) | **API-невозможно** — OAuth App создаётся только в UI GitHub, client secret GitHub отдаёт только в UI; по контракту кода (`src/auth/appConfig.ts`) во frontend допустимы только публичные `clientId` и `exchangeUrl` — client secret в Pages/репо запрещён | GitHub → Settings → Developer settings → OAuth Apps → **New OAuth App**: Application name `fah-console`; Homepage URL `https://free-autonomy-harness.github.io/fah-console/`; Authorization callback URL тот же — `defaultRedirectUri()` = origin + `BASE_PATH` (`/fah-console/`), то есть `https://free-autonomy-harness.github.io/fah-console/` (`src/auth/webFlow.ts`; `GITHUB_AUTHORIZE_URL` там же, `src/auth/oauth.ts` — Device Flow). Client ID скопировать и ввести на странице входа console (публичный `clientId`). Client Secret — **только в exchange-сервис** (серверный обмен code→token), не в Pages/репо/конфиг фронтенда. Scopes: `read:user public_repo` (`OAUTH_SCOPE` в `src/auth/oauth.ts`); операторский reauth добавляет `repo` (`OPERATOR_OAUTH_SCOPE`); `workflow`/`read:org` код не запрашивает. `exchangeUrl` (адрес exchange-прокси) **обязателен в текущей реализации** — без него callback не завершится (`config_missing` / «exchange endpoint is not configured»). Для чистого static без своего exchange-сервиса Device Flow в коде уже есть (`src/auth/oauth.ts`), но из браузера упирается в CORS; нужен серверный exchange (`oauth-worker-tool`) — **не выдавать за сделанное**, пока нет deploy и живого входа. Проверка после настройки: live login → callback → console открывается, ошибки API 401/403 не маскируются. **2026-12-15:** exchange закрывает отдельный репо `oauth-worker-tool` (#166; Cloudflare Worker; `worker.js` + `wrangler.toml` + тесты уже в main, deploy воркера и секреты (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET`/`ALLOWED_ORIGIN`) — владелец), см. §8.3 | **не сделано** (2026-12-15): App `fah-console` создан, Client ID есть; остаются deploy exchange-воркера и живой вход владельца (§8.2–§8.4) |
 
 ## Чек-лист живых сценариев — разметка 2026-12-09
 

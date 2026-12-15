@@ -158,19 +158,22 @@ FSM: `task` → `active` → (publish/done) или `failed` → `blocked` (2 о�
   разрешён.
 - Контур недоступен → `harness:needs-approval` (ручной merge как fallback).
 
-## OAuth-worker (fah-oauth-worker) #166
+## OAuth-worker (oauth-worker-tool) #166
 
-#166 `oauth-worker` — triage create_repo штатно: мусорный oauth-worker удалён
-(`repo-new mode=delete`), PR#167 закрыт, variable удалена. Отдельный репо
-`fah-oauth-worker` — Cloudflare Worker для code-exchange OAuth; секрет
-хранится только в воркере. Агент пишет `worker.js` + `wrangler.toml`;
-deploy — владелец.
+#166: мусорный `oauth-worker` удалён (`repo-new mode=delete`), PR#167 закрыт,
+variable удалена; канонический репо — `oauth-worker-tool` (без префикса
+`fah-`/`harness-`, target-манифест `targets/oauth-worker-tool.yml`). Это
+Cloudflare Worker для code-exchange OAuth (`/exchange`, алиас `/token`,
+`/health`); client secret хранится только в секретах воркера. В main уже
+есть `worker.js`, `wrangler.toml`, README и offline-тесты; deploy и секреты
+(`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `ALLOWED_ORIGIN`) ставит
+владелец через `wrangler`.
 
 ## freellmapi (opt-in `llm: freellmapi`)
 
 Публичный HTTPS endpoint (не localhost — агенты на GitHub runners): VPS/Fly.io/Render
-или Cloudflare Tunnel на `localhost:3001`. Поддержка `HERMES_BASE_URL` + маркер —
-реализует Inkling.
+или Cloudflare Tunnel на `localhost:3001`. Поддержка `HERMES_BASE_URL` + маркер
+реализована в CV173 (core `e9b2291`, work `6631c28`).
 
 ## Dispatch: самопробуждение без cron #78
 
