@@ -9,9 +9,9 @@
 
 | Роль | Репозиторий | Ответственность |
 |---|---|---|
-| Ядро / база | `fah-core` (`harness-core`) | канонический контракт `module.yml` и `modules.json` — `scripts/module_manifest.py`, JSON-схема, producer-side event-store |
+| Ядро / база | `fah-core` | канонический контракт `module.yml` и `modules.json` — `scripts/module_manifest.py`, JSON-схема, producer-side event-store |
 | Шина | `fah-connection` | event-store (JSONL), реестр модулей, dispatch событий, health-check, коннекторы |
-| Хост / UI | `fah-console` (`harness-console`) | читает публичные `events.jsonl` и `modules.json`, рисует панели «События» и «Модули» |
+| Хост / UI | `fah-console` | читает публичные `events.jsonl` и `modules.json`, рисует панели «События» и «Модули» |
 | Модуль | ваш отдельный репозиторий | `module.yml`, entrypoint, healthcheck, тесты, README |
 
 Модуль — это отдельный репо-плагин. Он подключается к шине записью в реестр,
@@ -24,7 +24,7 @@
 
 ## 1. Статус: что уже работает и что ещё нет
 
-Проверено по коду `origin/main` на 2026-12-14.
+Проверено по коду `origin/main` на 2026-12-15.
 
 > **Про `hello-export`.** На `main` шины модуля `hello-export` ещё нет: он
 > появится после merge PR `fah-connection#3` (сейчас в ветке
@@ -71,7 +71,7 @@
   Для постоянного хранения нужен `contents: write` + commit-шаг или внешнее
   хранилище (`fah-connection/README.md`, раздел Event-store).
 - **Переключение console на `fah-connection`.** Сейчас
-  `EVENT_BUS_REPO` = `KEY_VAULT_REPO` = `harness-core` (`src/config.ts`), и
+  `EVENT_BUS_REPO` = `KEY_VAULT_REPO` = `fah-core` (`src/config.ts`), и
   console читает `data/` из ядра (которого на `main` ядра сейчас нет), а не
   единый store организации в `fah-connection`.
 - **Sandbox / subprocess-исполнение.** На `main` модуль импортируется в
@@ -97,7 +97,7 @@
 
 ## 2. Контракт `module.yml`
 
-Канонический контракт задаёт `harness-core/scripts/module_manifest.py`
+Канонический контракт задаёт `fah-core/scripts/module_manifest.py`
 (докстринг модуля и код — единственный авторитет; JSON-схема зеркалит его
 для редакторов). Верхний уровень YAML — строго mapping с разрешёнными
 ключами.
@@ -150,8 +150,8 @@ YAML-ключей и элементов списков, вложенность �
 Проверка манифеста локально:
 
 ```bash
-git clone https://github.com/free-autonomy-harness/harness-core
-cd harness-core
+git clone https://github.com/free-autonomy-harness/fah-core
+cd fah-core
 python3 -m scripts.module_manifest /path/to/hello-export/module.yml
 ```
 
@@ -273,7 +273,7 @@ GitHub, `readme`/`entrypoint` — в blob-ссылки. Это read-модель
 не кладите секреты в поля события. Событие без `id`/`run_id` сохраняется, но
 не может быть дедуплицировано.
 
-Отдельно: producer-side `harness-core/scripts/event_store.py` добавляет поле
+Отдельно: producer-side `fah-core/scripts/event_store.py` добавляет поле
 `schema: "fah-event/v1"`, вырезает секреты по значению и query-параметру и
 выводит `id` из `run_id` или хэша содержимого. `run_id` опционален: если он
 передан, требуется только цифровая форма, иначе `id` считается от хэша. Единого
@@ -592,7 +592,7 @@ subprocess-режиме упирается в таймаут. Правильно
 
 ## 11. Проверенные пути
 
-Контракт и валидатор (ядро, `harness-core`/`fah-core`, ветка `main`):
+Контракт и валидатор (ядро, `fah-core`, ветка `main`):
 
 - `scripts/module_manifest.py` — канонический контракт `module.yml` и
   `modules.json`;
@@ -617,7 +617,7 @@ subprocess-режиме упирается в таймаут. Правильно
 - `tests/test_event_store.py`, `tests/test_bus.py`, `tests/test_modules.py`;
 - `.github/workflows/telegram.yml` — пример `repository_dispatch`-входа.
 
-Хост (`harness-console`/`fah-console`, ветка `main`):
+Хост (`fah-console`, ветка `main`):
 
 - `src/eventBus.ts` — парсинг ленты и реестра;
 - `src/config.ts` — `EVENT_BUS_REPO`, кандидаты URL, имена файлов;
