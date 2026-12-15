@@ -616,29 +616,72 @@ github.com → callback → консоль открылась с сессией 
 401/403 показываются, а не маскируются (критерий спринта §4 для #74).
 До этого момента OAuth-вход считается **не сделанным**.
 
-## 9. Переименование `core`/`work` → `fah-core`/`fah-work` (CV156)
+## 9. Переименование `core`/`work`/`console` → `fah-core`/`fah-work`/`fah-console` (CV156)
 
-Статус на 2026-12-12: **готово к применению в ближайшем окне — не сделано**.
-Уже переименованы `fah-connection`, `fah-chronicle`, `fah-verify`,
-`fah-manage-settings`; пользовательский `fain` не переименовывается.
-`harness-core` и `harness-work` ниже — временные имена remote на момент
-миграции, а не актуальные названия инфраструктуры. Применять переименование
-**только вне активных agent/publish прогонов**.
+Статус: `harness-console` → `fah-console`
+(каноническое имя — `fah-console`; старое `harness-console` редиректит на
+новое). Для `fah-core`/`fah-work` rename в `fah-*` был выполнен
+2026-12-14, но на окно восстановления trusted merger имена core/work были
+временно возвращены в `harness-core`/`harness-work`; после завершения окна
+выполнен обратный rename в `fah-core`/`fah-work`. Сейчас канонические
+имена — `fah-*`, старые имена редиректят на новые. Миграция
+Pages/`base_path`/callback консоли ещё **не выполнена** и остаётся незакрытым
+шагом: манифест в `fah-core` main уже обновлён — `fah-core#258` смержен
+2026-12-15T05:20:17Z (merge `7a6bacbb78f7b9721e44aa762c36c829c6a2baf9`):
+`targets/console.yml` уже `url`
+`https://free-autonomy-harness.github.io/fah-console/` и `base_path`
+`/fah-console/`; а в `fah-console` main (`BASE_PATH`/`LIVE_URL` в
+`src/config.ts`, от `BASE_PATH` производится OAuth callback/`redirect_uri`)
+по-прежнему `/harness-console/`.
+Поэтому живая страница `…/fah-console/` ссылается на ассеты
+`/harness-console/assets/*` (404), хотя сами ассеты лежат под
+`/fah-console/assets/*` (200). Этот шаг должен закрыть console auth+rename
+PR (`fah-console#21`), который пока не смержен; до его merge консоль
+готовой не считать. Ранее уже были переименованы `fah-connection`,
+`fah-chronicle`, `fah-verify`, `fah-manage-settings`; пользовательский `fain`
+не переименовывается. Сейчас канонические имена для всех трёх —
+`fah-core`/`fah-work`/`fah-console`; старые `harness-core`/`harness-work`/
+`harness-console` редиректят на новые.
+Применять переименование **только вне активных agent/publish прогонов**.
 
 Публичная процедура (не зависит от локального файла или machine-specific
 пути):
 
 1. **pre-check**: в task-репозитории core нет открытой issue с меткой
    `harness:active`; при наличии — остановиться и выбрать другое окно;
-2. **API rename**: временное имя `harness-core` переименовать в `fah-core`,
-   временное имя `harness-work` — в `fah-work` (`PATCH /repos/{owner}/{repo}`);
+2. **API rename**: для консоли rename уже выполнен
+   (`harness-console` → `fah-console`); для core/work rename в `fah-*` был
+   выполнен 2026-12-14, но на окно восстановления trusted merger имена
+   core/work были временно возвращены в `harness-core`/`harness-work`;
+   после завершения окна выполнен обратный rename
+   (`harness-core` → `fah-core`, `harness-work` → `fah-work`;
+   `PATCH /repos/{owner}/{repo}`; это отдельные rename — console не следует
+   из core/work). Сейчас канонические имена — `fah-*`, старые имена
+   редиректят на новые. Для консоли отдельный дополнительный шаг: Pages-site
+   переезжает на новый адрес — `url` =
+   `https://free-autonomy-harness.github.io/fah-console/`, `base_path` =
+   `/fah-console/` (обновляется вместе с шагом 3); старый `…/harness-console/`
+   после rename даёт 404, Pages сам не редиректит. Repo rename консоли
+   выполнен, а миграция Pages `url`/`base_path` и callback (OAuth
+   `redirect_uri` от `BASE_PATH`) ещё **не выполнена**: она остаётся
+   в части манифеста выполнена — `fah-core#258` смержен
+   2026-12-15T05:20:17Z (merge `7a6bacbb78f7b9721e44aa762c36c829c6a2baf9`,
+   `targets/console.yml` уже `…/fah-console/` и `/fah-console/`); остаток
+   остаётся незакрытым шагом console auth+rename PR (`fah-console#21`) и
+   не считается готовым, пока эта ветка не смержена;
 3. **точечное обновление ссылок**: заменить старые имена на канонические
-   `fah-*` в `fah-core`, `fah-work`, `fah-verify`, `fah-manage-settings`;
+   `fah-*` в `fah-core`, `fah-work`, `fah-console`, `fah-verify`,
+   `fah-manage-settings`;
    не делать слепую замену в immunity-тестах и других намеренных исключениях;
    одновременно обновить token scopes (`repositories:` в App-манифестах и
    workflow) и Pages `url`/`base_path`;
-4. **тесты** всех четырёх репозиториев (`python -m unittest discover -s tests`)
-   — переходить к коммитам только при зелёных результатах;
+4. **тесты** всех пяти репозиториев — переходить к коммитам только при зелёных
+   результатах; команды различаются по стекам:
+   - Python-репозитории (`fah-core`, `fah-work`, `fah-verify`,
+     `fah-manage-settings`): `python -m unittest discover -s tests`;
+   - `fah-console` (Node/Vite, не Python): `npm ci && npm run typecheck &&
+     npm run test:coverage && npm run build` (scripts `typecheck`,
+     `test:coverage` и `build` — из `package.json` репозитория);
 5. **коммиты и push**: точечные коммиты в каждом репозитории, затем обновить
    `git remote set-url` в локальных клонах и README, где указан временный
    remote.

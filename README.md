@@ -2,6 +2,17 @@
 
 Target-репозиторий harness; задачи и надзор — в `fah-core` (target:fah-docs).
 
+> Имена инфраструктуры — `fah-*` (CV156): `harness-console` → `fah-console`
+> (старое `harness-console` редиректит на новое); для
+> `fah-core`/`fah-work` rename в `fah-*` был выполнен 2026-12-14, но на окно
+> восстановления trusted merger имена core/work были временно возвращены в
+> `harness-core`/`harness-work`; после завершения окна выполнен обратный
+> rename в `fah-core`/`fah-work`. Сейчас канонические имена — `fah-*`,
+> старые имена редиректят на новые. Pages консоли живёт по новому
+> URL `…/fah-console/` (старый `…/harness-console/` даёт 404 — Pages сам не
+> редиректит). Старые имена в исторических записях (например, в
+> `guides/CAPABILITIES.md`) не переписываются.
+
 Публичная документация Free Autonomy Harness: руководства агентов по репозиториям,
 архитектура, ежедневные операции и операторский runbook. Исходные репозитории
 (`fah-core`, `fah-work`, `fah-verify`, `fah-manage-settings`) — см. их README.
