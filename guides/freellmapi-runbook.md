@@ -50,7 +50,8 @@ upstream-ключи, трекает их лимиты (RPM/RPD/TPM/TPD), при 
 `HERMES_DISABLED_ROUTES` (как `DISABLED_ROUTES`), внутри контейнера ещё
 `OPENAI_BASE_URL` и `OPENAI_API_KEY` (значение — ключ маршрута).
 
-**Upstream-ключи (org-level secrets, используются только роутером):**
+**Upstream-ключи (org-level secrets; используются роутером и
+`work / provider-smoke`):**
 
 `GROQ_API_KEY_1`, `ANYAPI_API_KEY_1`, `MISTRAL_API_KEY_1`, `COHERE_API_KEY_1`,
 `TAVILY_API_KEY_1`, `EXA_API_KEY_1`, `FIRECRAWL_API_KEY_1`,
@@ -58,14 +59,19 @@ upstream-ключи, трекает их лимиты (RPM/RPD/TPM/TPD), при 
 `BAZAARLINK_API_KEY_1`, `KIWI_API_KEY_1`, `CHEAPLLM_API_KEY_1`,
 `ZAI_API_KEY_1`, `TOKENREPLY_API_KEY_1`.
 
-**Окружение самого роутера на хосте (FreeLLMAPI):** `HOST_BIND`, `PORT`.
+**Окружение самого роутера (FreeLLMAPI):** `HOST_BIND`, `PORT`,
+`DASHBOARD_ORIGINS` (comma-separated origins для дашборда, без пути).
 
 ## 3. Шаги владельца
 
 ### 3.1 Upstream keys в дашборде роутера
 
 1. Установить роутер: `curl -fsSL https://freellmapi.co/install.sh | bash`
-   (нужен Docker; по умолчанию слушает `127.0.0.1:3001`).
+   (нужен Docker; по умолчанию слушает `127.0.0.1:3001`). Скрипт пишет
+   compose с образом `ghcr.io/tashfeenahmed/freellmapi:latest` и при
+   повторном запуске обновляет контейнер до `:latest`. Для
+   воспроизводимости зафиксировать в `docker-compose.yml` протестированный
+   пин `v0.16.72` (лучше — дайджест образа) вместо `:latest`.
 2. Открыть дашборд `http://localhost:3001` → страница **Keys** → добавить
    upstream-ключи провайдеров (имена — в §2, значения берутся из org secrets).
    Регистрация в FreeLLMAPI не нужна; регистрации нужны у самих провайдеров.
@@ -98,6 +104,10 @@ HTTPS URL:
   code из логов контейнера (`docker compose logs freellmapi`).
 - Проверка снаружи: `curl -fsS https://<router-host>/v1/models -H
   "Authorization: Bearer $FREELLMAPI_KEY"` возвращает список model id.
+- Если дашборд открывается с другого origin, чем API (например, через
+  публичный URL), upstream-переменная `DASHBOARD_ORIGINS` задаёт
+  comma-separated список origins без пути (`https://<router-host>`);
+  по умолчанию разрешены только localhost-порты Vite-дашборда.
 
 ### 3.3 Единый key/base URL в `fah-work`
 
@@ -140,9 +150,9 @@ NVIDIA-ключам, роутер дополнительного слота не
    `NVIDIA_API_KEY`).
 6. Subagent-монитор при заданном `HERMES_BASE_URL` не стартует (он ходит в
    NVIDIA напрямую) — это ожидаемо.
-7. A/B: `ab_batch.py --llm freellmapi` или поле `llm` у пары в манифесте;
-   workflow-input `llm` в `core / ab-batch` может отсутствовать — задавать
-   через манифест.
+7. A/B: `ab_batch.py --llm freellmapi`; workflow-input `llm` в
+   `core / ab-batch` есть, также можно задать полем `llm` у пары в
+   манифесте.
 
 `HERMES_DISABLED_ROUTES` — это список маршрутов NVIDIA-цепочки, который
 пишет smoke-gate `check-models` (`publish_smoke.py`). Роутер он не выключает
@@ -227,9 +237,10 @@ NVIDIA-ключам, роутер дополнительного слота не
   не включает новый путь — поведение побайтово прежнее. Файл цепочки можно
   оставить, он не используется.
 - **На роутере**: отозвать unified key, удалить upstream-ключи из дашборда,
-  остановить контейнер (`docker compose down`); при деcommission — удалить
-  data-каталог (там зашифрованные ключи и учётка дашборда), предварительно
-  сделав бэкап, если что-то нужно.
+  остановить контейнер (`docker compose down`). Данные (зашифрованные
+  ключи и учётка дашборда) лежат в named volume `freellmapi-data`; `down`
+  его сохраняет, поэтому при деcommission — `docker compose down -v`,
+  предварительно сделав бэкап, если что-то нужно.
 - **Не** использовать `HERMES_DISABLED_ROUTES` как способ выключить роутер.
 
 ## Ссылки
