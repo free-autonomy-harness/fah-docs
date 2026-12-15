@@ -165,9 +165,10 @@ variable удалена; канонический репо — `oauth-worker-too
 `fah-`/`harness-`, target-манифест `targets/oauth-worker-tool.yml`). Это
 Cloudflare Worker для code-exchange OAuth (`/exchange`, алиас `/token`,
 `/health`); client secret хранится только в секретах воркера. В main уже
-есть `worker.js`, `wrangler.toml`, README и offline-тесты; deploy и секреты
-(`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `ALLOWED_ORIGIN`) ставит
-владелец через `wrangler`.
+есть `worker.js`, `wrangler.toml`, README и offline-тесты; deploy воркера
+делает владелец через `wrangler`, секреты `GITHUB_CLIENT_ID` и
+`GITHUB_CLIENT_SECRET` ставит через `wrangler secret put`. `ALLOWED_ORIGIN` —
+не секрет: это `[vars]` в `wrangler.toml`, применяется при `wrangler deploy`.
 
 ## freellmapi (opt-in `llm: freellmapi`)
 
