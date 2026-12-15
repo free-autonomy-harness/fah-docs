@@ -1,12 +1,15 @@
-"""Регрессия check_docs: относительные ссылки в *.md и нумерация CVxx.
+"""Регрессия check_docs: ссылки в *.md, нумерация CVxx, обязательные гайды.
 
 Живой баг 2026-12-08: в одном внутреннем Markdown-документе было 10 битых
 относительных ссылок — они рассчитывались от корня репо, а не от
 файла-источника (на GitHub 404). Этот модуль фиксирует контракт: ссылка
 резолвится относительно файла-источника и не может выйти за пределы
 репозитория; якоря и внешние http(s) не проверяются; Markdown в ``.github``
-сканируется; нумерация CVxx в ``guides/CAPABILITIES.md`` непрерывна,
-упорядочена и начинается с CV01.
+сканируется, а ``.pytest_cache`` — нет; нумерация CVxx в
+``guides/CAPABILITIES.md`` непрерывна, упорядочена и начинается с CV01;
+каждый из шести обязательных гайдов (``REQUIRED_GUIDES``) обязан
+существовать как файл — отсутствие любого fail-closed роняет проверку
+даже без ссылок на него (паритет со старым ``Guides exist`` в ``ci.yml``).
 
 Все фикстуры — во временных каталогах; реальные файлы репозитория не трогаем.
 """
@@ -18,7 +21,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.check_docs import check, extract_links, is_external, main
+from scripts.check_docs import REQUIRED_GUIDES, check, extract_links, is_external, main
+
+# Хардкод контракта (неизменно, независимо от константы в check_docs):
+# если кто-то выбросит гайд из REQUIRED_GUIDES, тест на совпадение упадёт.
+EXPECTED_REQUIRED_GUIDES: tuple[str, ...] = (
+    "guides/agent-guide-core.md",
+    "guides/agent-guide-work.md",
+    "guides/agent-guide-verify.md",
+    "guides/agent-guide-manage-settings.md",
+    "guides/security.md",
+    "guides/spec-flow.md",
+)
 
 
 def capabilities_table(numbers: list[int]) -> str:
@@ -29,21 +43,39 @@ def capabilities_table(numbers: list[int]) -> str:
 
 
 class Fixture:
-    """Временный «репозиторий»: guides/CAPABILITIES.md + произвольные файлы."""
+    """Временный «репозиторий»: CAPABILITIES.md + обязательные гайды + файлы.
 
-    def __init__(self, tmp: Path, files: dict[str, str], cv: list[int] | None = (1, 2)) -> None:
+    ``guides=None`` (по умолчанию) — все шесть обязательных гайдов
+    присутствуют; передайте список — только эти (``[]`` — ни одного),
+    чтобы тесты отсутствия собирали свой набор.
+    """
+
+    def __init__(
+        self,
+        tmp: Path,
+        files: dict[str, str],
+        cv: list[int] | None = (1, 2),
+        guides: list[str] | tuple[str, ...] | None = None,
+    ) -> None:
         self.root = tmp
         all_files = dict(files)
         if cv is not None:
             all_files.setdefault("guides/CAPABILITIES.md", capabilities_table(cv))
+        for rel in EXPECTED_REQUIRED_GUIDES if guides is None else guides:
+            all_files.setdefault(rel, f"# {Path(rel).stem}\n")
         for rel, content in all_files.items():
             path = tmp / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
 
 
-def make_root(tmp: Path, files: dict[str, str], cv: list[int] | None = (1, 2)) -> Path:
-    return Fixture(tmp, files, cv).root
+def make_root(
+    tmp: Path,
+    files: dict[str, str],
+    cv: list[int] | None = (1, 2),
+    guides: list[str] | tuple[str, ...] | None = None,
+) -> Path:
+    return Fixture(tmp, files, cv, guides).root
 
 
 class LinksTest(unittest.TestCase):
@@ -174,6 +206,14 @@ class LinksTest(unittest.TestCase):
             )
             self.assertEqual(check(root), [])
 
+    def test_pytest_cache_directory_is_skipped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {".pytest_cache/README.md": "[нет](nope.md)\n", "README.md": "ок\n"},
+            )
+            self.assertEqual(check(root), [])
+
 
 class CapabilitiesTest(unittest.TestCase):
     def test_continuous_numbering_ok(self) -> None:
@@ -240,6 +280,71 @@ class CapabilitiesTest(unittest.TestCase):
                 cv=None,
             )
             self.assertEqual(check(root), [])
+
+
+class RequiredGuidesTest(unittest.TestCase):
+    def test_required_guides_constant_matches_contract(self) -> None:
+        self.assertEqual(
+            tuple(path.as_posix() for path in REQUIRED_GUIDES),
+            EXPECTED_REQUIRED_GUIDES,
+        )
+
+    def test_all_required_guides_present_ok(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            # Фикстура по умолчанию создаёт все шесть гайдов.
+            root = make_root(Path(tmp), {"README.md": "ок\n"})
+            self.assertEqual(check(root), [])
+
+    def test_missing_each_required_guide_reported(self) -> None:
+        for missing in EXPECTED_REQUIRED_GUIDES:
+            with self.subTest(missing=missing):
+                with tempfile.TemporaryDirectory() as tmp:
+                    present = [g for g in EXPECTED_REQUIRED_GUIDES if g != missing]
+                    root = make_root(Path(tmp), {"README.md": "ок\n"}, guides=present)
+                    problems = check(root)
+                    self.assertEqual(len(problems), 1, problems)
+                    self.assertIn(missing, problems[0])
+                    self.assertIn("обязательный гайд не найден", problems[0])
+
+    def test_missing_multiple_required_guides_reported(self) -> None:
+        # Группа из ревью (security + spec-flow) и все шесть сразу.
+        groups = [
+            ("guides/security.md", "guides/spec-flow.md"),
+            EXPECTED_REQUIRED_GUIDES,
+        ]
+        for missing_group in groups:
+            with self.subTest(missing=missing_group):
+                with tempfile.TemporaryDirectory() as tmp:
+                    present = [g for g in EXPECTED_REQUIRED_GUIDES if g not in missing_group]
+                    root = make_root(Path(tmp), {"README.md": "ок\n"}, guides=present)
+                    problems = check(root)
+                    self.assertEqual(len(problems), len(missing_group), problems)
+                    for missing in missing_group:
+                        self.assertTrue(
+                            any(missing in p for p in problems),
+                            (missing, problems),
+                        )
+
+    def test_required_guide_directory_is_not_a_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            present = [g for g in EXPECTED_REQUIRED_GUIDES if g != "guides/security.md"]
+            root = make_root(Path(tmp), {"README.md": "ок\n"}, guides=present)
+            (root / "guides" / "security.md").mkdir(parents=True)
+            problems = check(root)
+            self.assertTrue(
+                any("guides/security.md" in p for p in problems), problems
+            )
+
+    def test_main_missing_required_guide_returns_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            present = [g for g in EXPECTED_REQUIRED_GUIDES if g != "guides/spec-flow.md"]
+            root = make_root(Path(tmp), {"README.md": "ок\n"}, guides=present)
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main(["--root", str(root)])
+            self.assertEqual(code, 1)
+            self.assertIn("guides/spec-flow.md", err.getvalue())
+            self.assertNotIn("docs ok", out.getvalue())
 
 
 class HelpersTest(unittest.TestCase):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Док-гигиена fah-docs: относительные ссылки в *.md и нумерация CVxx.
+"""Док-гигиена fah-docs: относительные ссылки в *.md, нумерация CVxx и обязательные гайды.
 
 Что проверяется (и только это):
 
@@ -19,10 +19,18 @@
    упорядоченную последовательность ``CV01..CVN``. ``CV00`` недопустим;
    пропуски, дубликаты и нарушение порядка сообщаются отдельно.
 
+3. **Обязательные гайды** (``REQUIRED_GUIDES``): каждый из шести гайдов —
+   четыре ``agent-guide-<repo>.md``, ``security.md`` и ``spec-flow.md`` —
+   обязан существовать как файл. Проверка fail-closed: отсутствие любого
+   из них — ошибка, даже если на него не ведёт ни одна относительная
+   ссылка (иначе удаление гайда молча проходило бы проверку ссылок).
+   Это паритет со старым шагом ``Guides exist`` удалённого ``ci.yml``.
+
 Повод (2026-12-08): в одном внутреннем Markdown-документе было 10 битых
 относительных ссылок — они рассчитывались от корня репо, а не от файла-источника
-(на GitHub 404). Этот скрипт — регрессия: битая ссылка или дыра в нумерации
-роняют CI (шаг ``Docs links and CV numbering`` в
+(на GitHub 404). Этот скрипт — регрессия: битая ссылка, дыра в нумерации
+или отсутствующий обязательный гайд роняют CI (шаг
+``Docs links, CV numbering and required guides`` в
 ``.github/workflows/test.yml``).
 
 CLI::
@@ -50,6 +58,7 @@ SKIP_DIRS = {
     ".git",
     "node_modules",
     "__pycache__",
+    ".pytest_cache",
     ".venv",
     "venv",
     "dist",
@@ -75,6 +84,18 @@ CV_ROW_RE = re.compile(r"^\|\s*CV(\d+)\s*\|")
 FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})(.*)$")
 
 CAPABILITIES_REL = Path("guides") / "CAPABILITIES.md"
+
+# Обязательные гайды: паритет со старым шагом ``Guides exist`` удалённого
+# ``ci.yml``. Каждый обязан существовать как файл; отсутствие любого —
+# fail-closed ошибка в check_required_guides, независимо от ссылок на него.
+REQUIRED_GUIDES: tuple[Path, ...] = (
+    Path("guides") / "agent-guide-core.md",
+    Path("guides") / "agent-guide-work.md",
+    Path("guides") / "agent-guide-verify.md",
+    Path("guides") / "agent-guide-manage-settings.md",
+    Path("guides") / "security.md",
+    Path("guides") / "spec-flow.md",
+)
 
 
 def iter_markdown_files(root: Path) -> list[Path]:
@@ -184,6 +205,19 @@ def _percent_decode(target: str) -> str:
         return target
 
 
+def check_required_guides(root: Path) -> list[str]:
+    """Fail-closed: каждый обязательный гайд существует как файл.
+
+    Отсутствие, удаление или подмена каталогом вместо файла — ошибка с
+    путём гайда в сообщении, независимо от того, есть ли на него ссылки.
+    """
+    problems: list[str] = []
+    for rel in REQUIRED_GUIDES:
+        if not (root / rel).is_file():
+            problems.append(f"{rel.as_posix()}: обязательный гайд не найден")
+    return problems
+
+
 def check_capabilities(root: Path) -> list[str]:
     """Нумерация CVxx: непрерывная упорядоченная последовательность с CV01."""
     problems: list[str] = []
@@ -243,6 +277,7 @@ def check(root: Path) -> list[str]:
     for md_path in md_files:
         problems.extend(check_links(root, md_path))
     problems.extend(check_capabilities(root))
+    problems.extend(check_required_guides(root))
     return problems
 
 
@@ -265,7 +300,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"docs check failed: {len(problems)} проблем(а)", file=sys.stderr)
         return 1
     md_count = len(iter_markdown_files(root))
-    print(f"docs ok: {md_count} md-файлов, ссылки и нумерация CVxx в порядке")
+    print(
+        f"docs ok: {md_count} md-файлов, ссылки, нумерация CVxx "
+        "и обязательные гайды в порядке"
+    )
     return 0
 
 

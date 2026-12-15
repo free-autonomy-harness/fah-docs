@@ -27,5 +27,10 @@ python scripts/check_docs.py
 ссылка должна существовать внутри репозитория и не может выходить за его
 корень. Скрипт также проверяет, что CVxx в `guides/CAPABILITIES.md` идут
 непрерывно и упорядоченно от `CV01`; строки внутри fenced code игнорируются.
+Он fail-closed проверяет существование обязательных гайдов
+`guides/agent-guide-core.md`, `guides/agent-guide-work.md`,
+`guides/agent-guide-verify.md`, `guides/agent-guide-manage-settings.md`,
+`guides/security.md` и `guides/spec-flow.md` — отсутствие любого роняет
+проверку, даже без ссылок на него.
 Те же команды выполняет native `test` workflow на PR и в `main`; сетевые
 вызовы и секреты не нужны.
