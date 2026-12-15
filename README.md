@@ -2,10 +2,13 @@
 
 Target-репозиторий harness; задачи и надзор — в `fah-core` (target:fah-docs).
 
-> Имена инфраструктуры — `fah-*` (CV156): 2026-12-14 переименованы именно
-> `harness-core` → `fah-core`, `harness-work` → `fah-work`,
-> `harness-console` → `fah-console`; для этих трёх репозиториев старые имена
-> редиректят на новые (проверено 2026-12-14). Pages консоли живёт по новому
+> Имена инфраструктуры — `fah-*` (CV156): `fah-console` переименована в
+> `fah-console` (старое `harness-console` редиректит на новое); для
+> `fah-core`/`fah-work` rename в `fah-*` был выполнен 2026-12-14, но на окно
+> восстановления trusted merger имена временно возвращены в
+> `harness-core`/`harness-work` — после завершения merge-окна выполняется
+> обратный rename в `fah-core`/`fah-work`, и только тогда старые имена снова
+> редиректят на новые. Pages консоли живёт по новому
 > URL `…/fah-console/` (старый `…/harness-console/` даёт 404 — Pages сам не
 > редиректит). Старые имена в исторических записях (например, в
 > `guides/CAPABILITIES.md`) не переписываются.
