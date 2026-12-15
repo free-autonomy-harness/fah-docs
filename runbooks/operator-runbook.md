@@ -613,7 +613,9 @@ App создаётся только в UI GitHub; client secret GitHub отда�
   `npx wrangler secret put GITHUB_CLIENT_ID` и `GITHUB_CLIENT_SECRET`. После
   deploy URL воркера (`https://oauth-worker-tool.<account>.workers.dev/exchange`)
   вводится как `exchangeUrl` в консоль (localStorage `oauth:app-config` на
-  странице входа).
+  странице входа). 2026-12-15: `ALLOWED_ORIGIN` исправлен в main (PR#5
+  merged) и задеплоен; проверено live: `OPTIONS /exchange` с origin
+  консоли → 204, чужой origin → 403.
 - Референсная серверная реализация того же контракта лежит в `fah-console`
   main: `oauth_exchange_server.py` (stdlib Python, `POST /token`,
   `EXCHANGE_ALLOWED_ORIGINS`); она не заменяет deploy воркера.
