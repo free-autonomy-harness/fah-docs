@@ -226,6 +226,13 @@ python scripts/check_docs.py      # битые ссылки, нумерация 
 python3 -m unittest tests.test_check_docs tests.test_report_consistency -q
 ```
 
+Docs check в CI: `scripts/check_docs.py` в `.github/workflows/test.yml` этого
+репо — авторитетный гейт, скрипт живёт здесь. Core дополнительно делает
+shadow-прогон того же скрипта из закреплённого checkout `fah-docs` (пин =
+squash-main SHA `cb19173a852cf5f2d3a354456b7554f5237535ae`). Cutover: реестр
+CVxx core переезжает в `guides/CAPABILITIES.md`; после этого core снимает
+shadow и удаляет локальную копию.
+
 ## Запреты агента
 
 - Не писать уроки, не править target-репо (sandbox/lab/fain) и контент-репо
