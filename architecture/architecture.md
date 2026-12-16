@@ -191,8 +191,8 @@ State-комментарий `<!-- harness-state v1 -->` по-прежнему �
 
 - Артефакты пакета выгружаются в один каталог: подкаталог на прогон с
   `meta.json`, `memory.json` и `usage*.json` — тот же формат, что у
-  `scripts/ab_report.py`.
-- `python3 scripts/probe_budget.py --artifacts DIR [--budget N]` считает пробы
+  `fah-shell/scripts/ab_report.py` (скрипт живёт в `fah-shell`, не в core).
+- `python3 fah-shell/scripts/probe_budget.py --artifacts DIR [--budget N]` считает пробы
   (режим из `derive_mode` ∈ {playbook, retrieved}), суммирует стоимость из
   `usage*.json` (`scripts/usage.aggregate`) и печатает строку
   «проб: N, стоимость: $X, бюджет: Y, остаток: Z».
@@ -207,8 +207,8 @@ State-комментарий `<!-- harness-state v1 -->` по-прежнему �
 При исчерпании бюджета оператор не запускает новые пробы: вывод добирается из
 уже собранных артефактов (`ab_report` по тем же каталогам), фактическая
 стоимость пакета и новое значение бюджета фиксируются в публичном журнале
-A/B и реестре возможностей. Скрипт — гейт отчётности рядом с `ab_report`: он
-не трогает и не блокирует ядро dispatch.
+A/B и реестре возможностей. Скрипт — гейт отчётности рядом с `ab_report` в
+`fah-shell`: он не трогает и не блокирует ядро dispatch.
 
 ## Мета-редактор харнеса
 

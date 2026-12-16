@@ -138,8 +138,11 @@ kernel-merge` сливает после native `test` и строгого guard
 (ветка `harness/target-register/<alias>` + ровно один
 `targets/<alias>.yml`). Обычные kernel PR по-прежнему требуют оба статуса
 `harness/verify` + `external/verify` — target-register-исключение их не
-ослабляет. После merge мост можно удалить (Settings → Variables →
-`HARNESS_TARGET_<ALIAS>` → Delete). Если target-репо ещё создаётся (404),
+ослабляет. После merge мост удаляется автоматически: workflow
+`core / target-register` на закрытии PR с `merged` снимает
+`HARNESS_TARGET_<ALIAS>`, а reconcile-шаг при push в main чистит мосты всех
+уже мигрированных target'ов (переменные alias'ов без `targets/*.yml` не
+трогаются; ошибка API только логируется). Если target-репо ещё создаётся (404),
 issue откладывается (`deferred`), а не падает — следующий dispatch подхватит.
 Повторный repo-new идемпотентен: `_reconcile_first_issue` оставляет старший
 bootstrap, младшие дубли закрывает; `core / issues-cleanup` также закрывает
@@ -170,7 +173,7 @@ Actions → Variables** (если ниже не сказано иное).
 | `HARNESS_META_EDIT_PAUSE=true` | **Задаётся не в fah-core**, а в `fah-manage-settings`; merger дополнительно читает её в `fah-work`. Значение `true` в любом месте запрещает `manage / harness-edit-merge` слить PR мета-редактора | снять `true` во всех заданных местах. Не задана = не на паузе; ошибка чтения или значение кроме `true`/`false` = merge запрещён (fail-closed) |
 | `WATCHDOG_MINUTES` (число) | резервный watchdog (hard limit): если `harness:active` завис и notify потерян, после N минут снимаются active/task/continue и ставится `harness:failed` (`core/scripts/dispatch.py`). С `7283d41` — только резерв: основной сброс зависшего active делает idle-watchdog по heartbeat, см. `HARNESS_ACTIVE_IDLE_MINUTES` ниже | default **450**; обычно менять не нужно. Удаление переменной возвращает default в `core/.github/workflows/dispatch.yml` |
 | `HARNESS_ACTIVE_IDLE_MINUTES` (число) | idle-watchdog (`7283d41`): у `harness:active` нет свежего heartbeat в progress-комментарии (`heartbeat_at`) дольше N минут → снимаются active/task/continue, ставится `harness:failed`, слот освобождается. Вернуть issue после сброса — `/harness retry` (или лейбл `harness:task`) | default **90** (запас на длинные модельные вызовы, выбросы до 90 мин по CV108); некорректное или неположительное значение → default. Оговорка: health heartbeat может освежать метку и маскировать зомби-агента — настоящий `last_activity` из run_chain в работе |
-| `HARNESS_PROBE_BUDGET` (число) | максимум probe-прогонов (`playbook`/`retrieved`) на пакет A/B; сейчас заведено **50** (2026-12-06). `core/scripts/probe_budget.py`: превышение = exit 1, новые пробы не запускать | это гейт отчёта, **сам dispatch он не останавливает**. Нет переменной и `--budget`, нет доступа или значение не число = exit 2 (fail-closed) |
+| `HARNESS_PROBE_BUDGET` (число) | максимум probe-прогонов (`playbook`/`retrieved`) на пакет A/B; сейчас заведено **50** (2026-12-06). `fah-shell/scripts/probe_budget.py`: превышение = exit 1, новые пробы не запускать | это гейт отчёта, **сам dispatch он не останавливает**. Нет переменной и `--budget`, нет доступа или значение не число = exit 2 (fail-closed) |
 
 **`core / resume` — не точечная кнопка одной issue.** Он ставит
 `HARNESS_PAUSED=false`, `HARNESS_DRY_RUN=false`, `HARNESS_FAILURES=0`, сбрасывает
@@ -290,7 +293,7 @@ env/secrets репозитория; модуль `influencer` отключает
 - dry-run: `HARNESS_DRY_RUN=true` + `HARNESS_PAUSED=true`; пары — A/B-issues с маркером `<!-- ab-pair:pairN -->`, merge запрещён; все 6
   прогонов success, созданы PR `sandbox#17–#22` без merge.
 
-Числа `core/scripts/ab_report.py` (отчёт `.harness-state/ab_live/ab_report.md`,
+Числа `fah-shell/scripts/ab_report.py` (отчёт `.harness-state/ab_live/ab_report.md`,
 артефакты там же, вне git):
 
 - avg wall-time: **baseline 964.6 с vs retrieved 910.4 с** (по 3 прогонам);
@@ -488,6 +491,7 @@ retrieved) со статусом `success`; `provider_error` и `slot_busy` ви
 | Guard отклонил патч | нарушение правил: например `node_modules` / `dist`, клиентский секрет, запрещённый путь | не ослаблять guard; переписать задачу/промпт и повторить прогон |
 | Только `requires label …` / `harness:needs-labels` | guard ждёт явного разрешения на tests/deps; это не failure | если изменение действительно нужно, добавить указанные `allow-tests` / `allow-deps` и повторить `core / publish` с тем же `run_id` |
 | Verify красный | тест/проверка target упала; смотреть `external / verify` в `fah-verify` и логи артефакта | чинить новой задачей с причиной из лога; если статус не выставлен, PR остаётся pending |
+| Merge не проходит: base ушёл вперёд (`405`/конфликт) | publish перед merge обновляет ветку PR из base (`update-branch`); при конфликте генерируемых JSON (`data/*.json`, например `news.json`/`tg_state.json`) пересобирает их из актуального main + дельты PR и пушит только ветку PR. Если разрешить нельзя — PR **остаётся открытым**, issue получает `harness:failed`, в PR пишется диагностика | разобрать конфликт в PR вручную (или дождаться повторного прогона), затем `core / publish` с тем же `run_id`; PR автоматически не закрывается |
 | `harness:active` завис, нет heartbeat | idle-watchdog (`7283d41`): heartbeat в progress-комментарии старше `HARNESS_ACTIVE_IDLE_MINUTES` (default 90, repo variable) → active снят, `harness:failed`, слот освобождён. Hard limit `WATCHDOG_MINUTES` (default 450) — резерв на потерянный notify | дождаться `harness:failed`, разобрать run, вернуть задачу — `/harness retry` |
 | Stagnation: `harness:blocked` после 2 пустых итераций | стоп-гард `bb4bde8`: `STAGNATION_LIMIT=2` — 2 итерации подряд без изменений кода при зелёном verify и `finished=false` → `harness:blocked` + комментарий с оставшимися внешними пунктами; issue **не закрывается**, следующая итерация **не диспатчится**. Счётчик итераций считается core-side из последнего опубликованного state-комментария — модель не может его обнулить | внешние пункты (OAuth/прод/деплой после merge) решает оператор/test-user; разблокировать: снять `harness:blocked` вручную и вернуть в очередь (`/harness retry` / лейбл `harness:task`) либо `core / resume` — помнить, что resume глобален (§2) |
 
