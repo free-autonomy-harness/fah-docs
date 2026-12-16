@@ -5,6 +5,17 @@
 живой A/B и что делать утром. Техническая версия тех же фактов —
 [`operations.md`](../operations/operations.md).
 
+> **Имена репозиториев после rename (проверено 2026-12-15 через GitHub API:
+> прежние имена `harness-*` отдают 301 на новые):** `harness-core` → `fah-core`,
+> `harness-work` → `fah-work`, `harness-console` → `fah-console`,
+> `harness-verify` → `fah-verify`, `manage-settings` → `fah-manage-settings`,
+> `harness-chronicle` → `fah-chronicle`. Живые ссылки и инструкции ниже даны в
+> новых именах; в исторических записях (даты, run id, номера PR/issue прошлых
+> задач) прежние имена оставлены как были — на github.com такие ссылки
+> редиректят. На Pages старые адреса **не** редиректят: живой адрес консоли —
+> `https://free-autonomy-harness.github.io/fah-console/` (прежний
+> `/harness-console/` после rename репо возвращает 404).
+
 Названия вида `core / dispatch` — это workflow в GitHub Actions. Ручной запуск:
 **Actions → нужный workflow → Run workflow**.
 
@@ -662,6 +673,12 @@ github.com → callback → консоль открылась с сессией 
 До этого момента OAuth-вход считается **не сделанным**.
 
 ## 9. Переименование `core`/`work`/`console` → `fah-core`/`fah-work`/`fah-console` (CV156)
+
+**Актуально 2026-12-15:** переименование репозиториев на GitHub уже выполнено
+(проверено через API: `fah-core`/`fah-work`/`fah-console` отдают 200, прежние
+`harness-*` → 301; Pages-адреса при этом не редиректят — живые
+`/fah-console/`, `/fah-chronicle/`, прежние `/harness-*/` → 404). Раздел ниже —
+историческая процедура, сохранена как журнал.
 
 Статус: `harness-console` → `fah-console`
 (каноническое имя — `fah-console`; старое `harness-console` редиректит на

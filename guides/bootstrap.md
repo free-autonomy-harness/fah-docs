@@ -12,6 +12,9 @@
 - `fah-verify` — отдельный внешний проверяющий `external / verify`;
 - `fah-manage-settings` — доверенные workflow'ы управления репо и правами.
 
+(Это имена после rename: прежние `harness-core`/`harness-work`/`harness-verify`/
+`manage-settings` на GitHub редиректят на `fah-*`.)
+
 Target-репозитории (например, `fain`) не создаются вручную: их
 создаёт `manage / repo-new` (`mode=create`) по задаче, манифест —
 `core/targets/<alias>.yml`. Репозитории должны иметь ветку `main`.
@@ -38,7 +41,7 @@ Settings -> Developer settings -> GitHub Apps -> New GitHub App.
   - Metadata: Read-only
 - Install App на все репозитории организации (2026-12-08 — App установлен на
   все репо, включая новые `fain` (тогда ещё `harness-fain`),
-  `fah-chronicle`).
+  `fah-chronicle` — тогда `harness-chronicle`).
 
 Сгенерируйте private key. `APP_ID` и `APP_PRIVATE_KEY` удобнее сделать
 организационными secrets с видимостью **All repositories** — тогда их видят
