@@ -102,6 +102,9 @@
      ставит `external/verify` на `merge_sha`; gate ждёт success статуса.
      Только после этого выставляется `harness:done` и закрывается issue;
    - ошибка (в т.ч. на post-deploy gate): revert PR + issue + `harness:failed`;
+     исключение — таймаут ожидания деплоя и bookkeeping-сбой gate: merge
+     остаётся, задача эскалируется `harness:needs-approval` (таймаут не
+     доказывает сбой; revert только на подтверждённом failure деплоя);
      счётчик per-issue: 2 ошибки в одной issue → `harness:blocked` только у неё,
      3-я ошибка той же issue → глобальная `HARNESS_PAUSED=true`;
      ветка `-continue` при ошибке не удаляется.
@@ -130,10 +133,13 @@
   `fah-verify/checks.yml`; CLI `--mode` имеет приоритет над ней.
 - `deployment: {kind: github-pages, url: ..., workflow_names: [...]}` —
   включает post-deploy gate после squash merge: ожидание Actions deployment
-  именно на `merge_sha` (имена workflow из манифеста), затем dispatch
-  `verify-live` с `live_url` во внешний verifier; gate ждёт `external/verify`
-  success на `merge_sha`, и только потом выставляется `harness:done` /
-  закрывается issue. При любой ошибке gate — `harness:failed` + revert/incident.
+  именно на `merge_sha` (имена workflow из манифеста + `workflow_name`,
+  постранично и с фильтром ветки/события/environment), затем dispatch
+  `verify-live` с `live_url` во внешний verifier; gate ждёт СВЕЖИЙ
+  `external/verify` success на `merge_sha`, и только потом выставляется
+  `harness:done` / закрывается issue. Подтверждённый failure деплоя/live —
+  `harness:failed` + revert; таймаут или bookkeeping-сбой gate merge не
+  откатывают, а эскалируются в `harness:needs-approval`.
 
 ## Модели и watchdog
 
@@ -245,10 +251,12 @@ repo variable `HARNESS_WORK_REPO`; вход — `lesson_id`, `component` и ли
 
 ## Хроника, интеграции и гигиена (P4 / A6)
 
-- **Хроника** — лист `fah-chronicle` (Pages): `core / chronicle` собирает
-  факты дня (`YYYY-MM/YYYY-MM-DD.md`) и сайт `index.html`. Анкоры сайта
-  хроники — стабильный контракт для карточки P4.7 и консоли: `#r-<alias>`
-  (секция репозитория), `#d-<alias>-<YYYY-MM-DD>` (карточка дня). Формат v2
+- **Хроника** — лист `fah-chronicle` (Pages,
+  https://free-autonomy-harness.github.io/fah-chronicle/ — канонический URL,
+  не `harness-chronicle`): `core / chronicle` собирает
+  факты дня (`YYYY-MM/YYYY-MM-DD.md`) и сайт `index.html`. Анкоры сайта —
+  стабильный контракт для карточки P4.7 и консоли: `#r-<alias>` (секция
+  репозитория), `#d-<alias>-<YYYY-MM-DD>` (карточка дня). Формат v2
   (P4.6, CV131): факты группируются по репозиториям → внутри по дням; задачи
   — по событиям issue (создана / взята в работу / PR / закрыта) с блоком
   «Сделано/Проверено/Осталось», плюс провалы и вердикты тест-юзера; фонового
