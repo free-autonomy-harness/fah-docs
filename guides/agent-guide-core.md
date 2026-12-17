@@ -80,6 +80,7 @@ site/app переиспользуют текущие проверки; python и
 | `harness:continue` | следующая итерация многошаговой задачи |
 | `harness:failed` | пайплайн остановлен, ничего не смерджено; `/harness retry` |
 | `harness:blocked` | 2 ошибки подряд в этой issue; разбор + `core / resume` |
+| `harness:give-up` | агент явно «сдался» по нетранзиентной причине (причина в issue); слот свободен, PR не мержится, retry без снятия лейбла запрещён |
 | `harness:backlog` | идея, не в работе (продвигается 1/день/проект) |
 | `harness:done` | закрыта после merge; финал «Сделано / Проверено / Осталось» |
 | `harness:dry-run` | PR без merge (per-issue: лейбл → всегда dry-run; `HARNESS_DRY_RUN_ALL=true` → все; `HARNESS_DRY_RUN=true` → только A/B `<!-- ab-pair:`, иначе live) |
@@ -90,7 +91,8 @@ site/app переиспользуют текущие проверки; python и
 
 FSM: `task` → `active` → (publish/done) или `failed` → `blocked` (2 ошибки) →
 `resume` возвращает в `task`. `continue` — для итераций. Ручной retry снимает
-`failed`. Глобальная пауза `HARNESS_PAUSED=true` останавливает dispatch.
+`failed`, но не `blocked`/`give-up`. Глобальная пауза `HARNESS_PAUSED=true`
+останавливает dispatch.
 
 ## Sub-issues / родитель целевого репо (миграция применена)
 
@@ -227,11 +229,9 @@ python3 -m unittest tests.test_check_docs tests.test_report_consistency -q
 ```
 
 Docs check в CI: `scripts/check_docs.py` в `.github/workflows/test.yml` этого
-репо — авторитетный гейт, скрипт живёт здесь. Core дополнительно делает
-shadow-прогон того же скрипта из закреплённого checkout `fah-docs` (пин =
-squash-main SHA `cb19173a852cf5f2d3a354456b7554f5237535ae`). Cutover: реестр
-CVxx core переезжает в `guides/CAPABILITIES.md`; после этого core снимает
-shadow и удаляет локальную копию.
+репо — авторитетный гейт, скрипт живёт здесь. Канон документации и реестр CVxx
+живут в `fah-docs` (`guides/CAPABILITIES.md`); после #282 core-копии
+документации нет, поэтому shadow-прогон с пином на checkout не нужен.
 
 ## Запреты агента
 
