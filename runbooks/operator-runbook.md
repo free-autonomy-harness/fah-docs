@@ -125,7 +125,8 @@ checks:
 Новый пользовательский репо заводится одной issue в `fah-core` (или
 `[slug]` / `target:<alias>` в title). Дальше цепочка автоматическая:
 triage `create_repo` (гейты: `HARNESS_AUTOCREATE_REPOS=1` + дневной кап
-`HARNESS_AUTOCREATE_DAILY`) → доверенный `manage / repo-new` создаёт репо →
+`HARNESS_AUTOCREATE_DAILY`) → доверенный `manage / repo-new` создаёт репо
+(public по умолчанию — см. ниже [«Target-репо: public по умолчанию»](#target-репо-public-по-умолчанию)) →
 **авто-регистрация target**: workflow `core / target-register` открывает PR с
 манифестом `core/targets/<alias>.yml` (минимальный: `mode: app`,
 `auto_labels: [allow-tests]`, `require_external_verify: true`) и ставит repo
@@ -158,7 +159,26 @@ bootstrap, младшие дубли закрывает; `core / issues-cleanup`
 достаёт и голый slug после фразы «создай репо …». Гейты прежние
 (`HARNESS_AUTOCREATE_REPOS=1` + дневной кап `HARNESS_AUTOCREATE_DAILY`),
 валидация `AUTO_SLUG_RE` сохранена. Живой факт: #166 (`oauth-worker-tool`) —
-triage create_repo отработал штатно.
+triage create_repo отработал штатно. Public по умолчанию и запрет ручного
+visibility-патча — см. [«Target-репо: public по умолчанию»](#target-репо-public-по-умолчанию).
+
+### Target-репо: public по умолчанию
+
+`manage / repo-new` создаёт репо только public — `"private": False` захардкожен
+в обоих планах (`vite` target и `leaf`, `core/scripts/repo_new.py`): внешний
+`external/verify` из `fah-verify` читает PR/head target-репо своим токеном
+и без public-доступа merge-гейт не поставится, а Pages (`*.github.io` и project
+pages) приватные репо не публикует. Единственный штатный путь — цепочка выше:
+issue → triage `create_repo` (CV174) → доверенный `manage / repo-new`
+(`mode=create`) → `core / target-register`. Если target вдруг оказался private —
+**не** чиним это ручным visibility-патчем (`PATCH /repos {"private": false}`):
+удаляем репо доверенным `manage / repo-new mode=delete` и пересоздаём штатной
+цепочкой (живой факт #166: мусорный `oauth-worker` удалён именно так;
+канонический репо — `oauth-worker-tool`).
+Инварианты: никаких ручных правок в target-репо, `core/targets/*.yml`,
+target-лейблов и variables — только issue + штатный цикл; ручной `repo-new`
+только когда автоматический путь объективно невозможен и это объяснено
+владельцу.
 
 ## 2. Краны управления
 
@@ -1028,7 +1048,8 @@ UI-щелчок), где это настраивается, кто это дел
 | 24 | PAT с правом Pages для `build_type=workflow` нового target-сайта | Создать PAT; `PUT /repos/OWNER/REPO/pages` `{"build_type":"workflow"}`; дальше сайт держит `manage / settings` | владелец | deploy Pages из Actions для нового target | API-невозможно | Текущие target'ы сделаны (CV95 = PARTIAL; App → `POST /pages` 403 run `47560168121`, `GITHUB_TOKEN` → `PUT /pages` 403 run `47558712228`). Служебным leaf не нужен (`template=leaf`) |
 | 25 | Ручной approve/merge kernel-PR только при недоступности контура (fallback `harness:needs-approval`) | PR в fah-core → merge вручную | владелец | merge, если доверенный контур недоступен | сделано | В регулярном цикле шаг не нужен: автономный контур подтверждён live (CV154, `fah-core#59`, 2026-12-11). Fallback оставлен сознательно как реакция на сбой, не регулярный шаг (владелец 2026-12-11: автоматизируется не approve, а независимое ревью + доверенный merge) |
 | 26 | Повтор упавшей задачи: `/harness retry` в issue и глобальный `core / resume` | комментарий в issue или Actions → `core / resume` | владелец | возврат failed/blocked/dry-run в очередь | автоматизируемо | Инструмент есть. Путь: авто-retry с backoff и лимитом в `core/scripts/dispatch.py` — кандидат «Авто-retry» |
-| 27 | Лейблы `allow-tests` / `allow-deps` (`harness:needs-labels`) | лейбл в issue → повторный publish с тем же `run_id` | владелец | прохождение guard на правках тестов/зависимостей | автоматизируемо | `allow-deps` уже авто по телу задачи (CV141); `allow-tests` — анти-чит вето. Путь: `auto_labels` target-манифеста — кандидат «Авто-approve allow-tests/allow-deps» |
+| 27 | Лейбл `allow-deps` (`harness:needs-labels`) | лейбл в issue → повторный publish с тем же `run_id` | владелец | прохождение guard на правках зависимостей | сделано | Уже авто по телу задачи (CV141): явное намерение оператора в теле выдаёт allow-deps само. Путь не нужен; остаточный ручной случай — только когда тело задачи не просило правки deps |
+| 27a | Лейбл `allow-tests` (`harness:needs-labels`) | лейбл в issue → повторный publish с тем же `run_id` | владелец | прохождение guard на правках тестов | автоматизируемо | Анти-чит вето: агент не должен ослаблять тесты сам. Путь: `auto_labels` target-манифеста — кандидат «Авто-approve allow-tests» по явным правилам манифеста, не «разрешить всё» |
 | 28 | Блок нового репо в `fah-manage-settings/settings.yml` (protection + `pages`) | PR в fah-manage-settings вручную | владелец | protection и Pages нового target | API-невозможно | Не по API, а по политике: репо иммунно для агента. Манифест `core/targets/<alias>.yml` уже регистрируется сам (`core / target-register`); `apply_pages` новый репо не покрывает |
 | 29 | Закрытие superseded PR/issues | UI GitHub / `gh pr close`; список ведёт владелец, live API побеждает | владелец | освобождение зон merge и чистый реестр | API-невозможно | 2026-12-17 live API: open fah-core#255/#269/#270, fah-shell#22, fah-manage-settings#1, fah-verify#12; остальные из прежнего списка закрыты (12:16Z). `LAWS`: закрывает только владелец |
 | 30 | Чистка дублей issue, PR-сирот и веток | UI GitHub | владелец | чистый реестр | API-невозможно | 2026-12-17: fah-core#92–#99 (дубли), 8 PR-сирот fain, 69 веток за merged PR. `LAWS`: действие владельца |
