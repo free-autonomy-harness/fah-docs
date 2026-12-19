@@ -608,7 +608,7 @@ Live-подтверждено 2026-12-12: health run `48955065124` → dispatch 
 (см. §9) страница ссылается на ассеты `/fah-console/assets/*` (200)).
 Код входа (модули `auth`/`session` в `fah-console`) смержен 2026-12-11
 (CV147, PR `fah-console#3`), живой дашборд — CV155 (PR #4); ручной вход
-владельцем ни разу не проверялся (оговорка CV147/CV155). Строка этого шага
+владельца подтверждён 2026-12-17 (§8.1/§8.4). Строка этого шага
 в инвентаре «Что остаётся руками» ниже.
 
 ### 8.1 Как оператор входит сегодня (OAuth подтверждён 2026-12-17; PAT — запасной путь)
@@ -626,8 +626,8 @@ Live-подтверждено 2026-12-12: health run `48955065124` → dispatch 
   своим PAT (спринт-план §5: «только PAT-режим»). Сам сайт при этом
   работает: deploy + live browser verify зелёные (run `48757379796`).
   **2026-12-17:** владелец подтвердил живой вход («работает, входил
-  неоднократно») — degraded-оговорка снята; остаются owner-only шаги
-  воркера (§8.3) и UVA-7 (§8.4).
+  неоднократно») — degraded-оговорка снята; остаются deploy-шаги
+  воркера (§8.3, строка 18 инвентаря) и UVA-7 (§8.4).
 
 ### 8.2 Ручные шаги владельца — GitHub OAuth App (API-невозможно, срок до 12-13)
 
@@ -670,7 +670,7 @@ App создаётся только в UI GitHub; client secret GitHub отда�
 и операторский reauth. Спринтовый срок «до 12-13» прошёл. Client ID живёт только в localStorage браузера оператора, поэтому его ввод
 из репозитория не проверить; **2026-12-17 владелец подтвердил живой вход**
 («работает, входил неоднократно») — degraded-оговорка снята, остаются
-owner-only шаги воркера и UVA-7 (§8.4, инвентарь ниже).
+deploy-шаги воркера (§8.3) и UVA-7 (§8.4, инвентарь ниже).
 
 ### 8.3 `exchangeUrl` и serverless OAuth — воркер `oauth-worker-tool` (#166)
 
@@ -712,11 +712,13 @@ owner-only шаги воркера и UVA-7 (§8.4, инвентарь ниже)
   main: `oauth_exchange_server.py` (stdlib Python, `POST /token`,
   `EXCHANGE_ALLOWED_ORIGINS`); она не заменяет deploy воркера.
 - #81 (Device Flow) и #74 (вход + персональные данные) закрыты, #166 закрыт
-  после создания `oauth-worker-tool`. Статус: **в работе** — воркер
-  задеплоен и проверен, живой вход владельца подтверждён 2026-12-17
-  (§8.4); остаются owner-only секреты воркера (`GITHUB_CLIENT_ID`/
-  `GITHUB_CLIENT_SECRET`) и `namespace_id`/Workers Builds secrets —
-  exchange-часть готовой не считать. (Снимок на 2026-12-12, вечер,
+  после создания `oauth-worker-tool`. Статус: **exchange-часть
+  подтверждена** — воркер задеплоен и проверен, а живой вход владельца
+  2026-12-17 (§8.4) прошёл через обмен code→token: секреты
+  `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` заданы и рабочие (значения
+  owner-only и не читаются; наличие подтверждено и кодом 400 на пустой
+  POST). Остаются `namespace_id`/Workers Builds secrets (строка 18) и
+  UVA-7. (Снимок на 2026-12-12, вечер,
   до последующих закрытий: задачи консоли #65 — done (PR `fah-console#6`
   merged, закрыта `harness:done`), #80 — закрыт; #66 — dry-run per-issue
   (`1adfd71`) снял конфликт: publish resume, runs success 11:36, PR#7 на
@@ -728,10 +730,11 @@ owner-only шаги воркера и UVA-7 (§8.4, инвентарь ниже)
 github.com → callback → консоль открылась с сессией владельца; ошибки API
 401/403 показываются, а не маскируются (критерий спринта §4 для #74).
 **2026-12-17:** владелец подтвердил живой вход («работает, входил
-неоднократно») — критерий выше выполнен. Остаются owner-only шаги
-воркера (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET`, `namespace_id`/Workers
-Builds secrets) и UVA-7 (authorized-путь без создания репо) — см.
-инвентарь ниже.
+неоднократно») — критерий выше выполнен, включая обмен code→token:
+секреты воркера заданы и рабочие (значения owner-only, не читаются).
+Остаются `namespace_id`/Workers Builds secrets (deploy-гигиена, строка 18
+инвентаря) и UVA-7 (authorized-путь без создания репо) — см. инвентарь
+ниже.
 
 ## 9. Переименование `core`/`work`/`console` → `fah-core`/`fah-work`/`fah-console` (CV156)
 
@@ -757,8 +760,9 @@ deploy-workflow на merge-SHA зелёный. Живая страница `…/
 main совпадает: `fah-core#258` смержен 2026-12-15T05:20:17Z (merge
 `7a6bacbb78f7b9721e44aa762c36c829c6a2baf9`), `targets/console.yml` уже
 `url` `…/fah-console/` и `base_path` `/fah-console/`. Живой вход
-владельца подтверждён 2026-12-17 (§8.4); exchange-часть воркера
-остаётся owner-only (инвентарь ниже). Ранее уже
+владельца подтверждён 2026-12-17 (§8.4) — обмен code→token работает;
+owner-only остаются значения секретов воркера, `namespace_id` и Workers
+Builds secrets (инвентарь ниже). Ранее уже
 были переименованы `fah-connection`,
 `fah-chronicle`, `fah-verify`, `fah-manage-settings`; пользовательский `fain`
 не переименовывается. Сейчас канонические имена для всех трёх —
@@ -785,8 +789,9 @@ main совпадает: `fah-core#258` смержен 2026-12-15T05:20:17Z (mer
    вместе с `fah-console#21` (main `67716b45`, 2026-12-15); манифест
    `targets/console.yml` в `fah-core` main совпадает (`fah-core#258`, merge
    `7a6bacbb`); старый `…/harness-console/` даёт 404, Pages сам не
-   редиректит. Живой вход владельца подтверждён 2026-12-17 (§8.4);
-   exchange-часть воркера остаётся owner-only (инвентарь);
+   редиректит. Живой вход владельца подтверждён 2026-12-17 (§8.4) — обмен
+   работает; owner-only остаются значения секретов воркера и
+   `namespace_id`/Workers Builds secrets (инвентарь);
 3. **точечное обновление ссылок**: заменить старые имена на канонические
    `fah-*` в `fah-core`, `fah-work`, `fah-console`, `fah-verify`,
    `fah-manage-settings`;
@@ -972,7 +977,7 @@ endpoint'е. Варианты:
 
 # Что остаётся руками (инвентарь P4.3)
 
-> Сверено 2026-12-17 с источниками: OWNER_MEMO (сводка решений владельца),
+> Сверено 2026-12-19 с источниками: OWNER_MEMO (сводка решений владельца),
 > LAWS L5/L9, MAIN_PLAN §P1/P2, POLICY_CLEANUP, диагностика kiwi,
 > OAuth live-smoke, HARNESS_YML §11, PROXY_V1 §15, VECTOR_MEMORY §9, плюс
 > доки fah-docs/fah-core/fah-manage-settings/oauth-worker-tool и workflow'ы,
@@ -1017,7 +1022,7 @@ UI-щелчок), где это настраивается, кто это дел
 ## Инвентарь
 
 Кто: во всех строках действующее лицо — владелец (`LAWS` L5/L10: агенты и
-нода B этих шагов не делают); исключений на 2026-12-17 нет. Секреты названы
+нода B этих шагов не делают); исключений на 2026-12-19 нет. Секреты названы
 только именами.
 
 | № | Что именно | Где и что нажать | Кто | Разблокирует | Класс | Факт |
@@ -1038,7 +1043,7 @@ UI-щелчок), где это настраивается, кто это дел
 | 14 | OAuth App: Authorization callback URL = `https://free-autonomy-harness.github.io/fah-console/` | OAuth App → Authorization callback URL (Homepage URL тот же) | владелец | redirect после authorize (иначе «redirect_uri is not associated») | сделано | 2026-12-17 владелец подтвердил живой вход («работает, входил неоднократно»). До фикса был зарегистрирован старый `/harness-console/` |
 | 15 | Ввод `clientId` + `exchangeUrl` в браузере (`oauth:app-config` в localStorage) | страница входа консоли; полный URL воркера вида `https://<worker>.workers.dev/exchange` | владелец | завершение authorization-code flow | API-невозможно | В браузере владельца настроено; другой браузер/профиль = повторить (значения только в localStorage) |
 | 16 | Worker `oauth-worker-tool`: deploy и `ALLOWED_ORIGIN` | `wrangler deploy`; `ALLOWED_ORIGIN` в `wrangler.toml` = `https://free-autonomy-harness.github.io` | владелец | exchange endpoint консоли | API-невозможно | Задеплоен 2026-12-15 (`oauth-worker-tool#5` merged, main `1477fbcc`); live: `OPTIONS /exchange` origin консоли → 204, чужой origin → 403 |
-| 17 | Worker secrets `GITHUB_CLIENT_ID` + `GITHUB_CLIENT_SECRET` | `npx wrangler secret put GITHUB_CLIENT_ID` / `… GITHUB_CLIENT_SECRET` (dashboard → Worker → Settings → Variables and Secrets) | владелец | обмен code→token | API-невозможно | 2026-12-15: `POST /exchange {}` = 500 `server_misconfigured`; позже пустой POST = 400 `code_and_redirect_uri_required` (§8.3) — по коду 400 означает, что env-секреты на тот момент были заданы. Сверить `npx wrangler secret list` и привести §8.3/§8.4 в соответствие |
+| 17 | Worker secrets `GITHUB_CLIENT_ID` + `GITHUB_CLIENT_SECRET` | `npx wrangler secret put GITHUB_CLIENT_ID` / `… GITHUB_CLIENT_SECRET` (dashboard → Worker → Settings → Variables and Secrets) | владелец | обмен code→token | API-невозможно | 2026-12-15: `POST /exchange {}` = 500 `server_misconfigured`; позже пустой POST = 400 `code_and_redirect_uri_required` (§8.3) — по коду 400 означает, что env-секреты на тот момент были заданы. 2026-12-17: живой вход владельца подтвердил, что обмен работает. Значения owner-only и не читаются; имена снимает `npx wrangler secret list` владельца |
 | 18 | `namespace_id` воркера (настоящий вместо placeholder `918273645`) и Workers Builds secrets | Cloudflare dashboard / `wrangler` | владелец | корректный deploy/билд воркера | API-невозможно | Pending (OWNER_MEMO §B). Merge `oauth-worker-tool#7` этим не блокируется |
 | 19 | UVA-7: authorized-путь без создания репо (живой вход владельца подтверждён 2026-12-17; осталась проверка этого пути) | консоль, браузер владельца | владелец | приёмку консоли (UVA) | API-невозможно | Гостевой путь подтверждён (UVA-5/6); authorized-путь pending |
 | 20 | Переменная `HARNESS_OPERATOR` (fah-manage-settings, repo или org) = GitHub-логин владельца | Settings → Variables → Actions | владелец | ручной запуск `manage / harness-edit-merge` (actor-гейт) | сделано | Задана; конкретный логин в публичных доках не приводится |
@@ -1051,7 +1056,7 @@ UI-щелчок), где это настраивается, кто это дел
 | 27 | Лейбл `allow-deps` (`harness:needs-labels`) | лейбл в issue → повторный publish с тем же `run_id` | владелец | прохождение guard на правках зависимостей | сделано | Уже авто по телу задачи (CV141): явное намерение оператора в теле выдаёт allow-deps само. Путь не нужен; остаточный ручной случай — только когда тело задачи не просило правки deps |
 | 27a | Лейбл `allow-tests` (`harness:needs-labels`) | лейбл в issue → повторный publish с тем же `run_id` | владелец | прохождение guard на правках тестов | автоматизируемо | Анти-чит вето: агент не должен ослаблять тесты сам. Путь: `auto_labels` target-манифеста — кандидат «Авто-approve allow-tests» по явным правилам манифеста, не «разрешить всё» |
 | 28 | Блок нового репо в `fah-manage-settings/settings.yml` (protection + `pages`) | PR в fah-manage-settings вручную | владелец | protection и Pages нового target | API-невозможно | Не по API, а по политике: репо иммунно для агента. Манифест `core/targets/<alias>.yml` уже регистрируется сам (`core / target-register`); `apply_pages` новый репо не покрывает |
-| 29 | Закрытие superseded PR/issues | UI GitHub / `gh pr close`; список ведёт владелец, live API побеждает | владелец | освобождение зон merge и чистый реестр | API-невозможно | 2026-12-19 live API: open fah-shell#22, fah-verify#12, fah-manage-settings#104/#107 и др.; смержены/закрыты core#255/#269/#270/#297/#301, manage#1; полный список в `BACKLOG_CONSOLIDATED.md` §5. `LAWS`: закрывает только владелец |
+| 29 | Закрытие superseded PR/issues | UI GitHub / `gh pr close`; список ведёт владелец, live API побеждает | владелец | освобождение зон merge и чистый реестр | API-невозможно | 2026-12-19 live API: open fah-shell#22, fah-verify#26, fah-manage-settings#107/#120 и др.; смержены/закрыты core#255/#269/#270/#297/#301, manage#1; полный список в `BACKLOG_CONSOLIDATED.md` §5. `LAWS`: закрывает только владелец |
 | 30 | Чистка дублей issue, PR-сирот и веток | UI GitHub | владелец | чистый реестр | API-невозможно | 2026-12-17: fah-core#92–#99 (дубли), 8 PR-сирот fain, 69 веток за merged PR. `LAWS`: действие владельца |
 | 31 | Секреты target-проектов (fain/influencer Telegram и модельные ключи) и бот-админ канала | repo Settings → Secrets; Telegram → добавить бота админом | владелец | публикацию ленты/ответов target-проектов | API-невозможно | fain обязательных не имеет; influencer-секреты не заведены (2026-12-08). Детали — §3 |
 | 32 | PROXY `fah-proxy` (PR0–PR5): отдельный GitHub App (Variables read, Secrets read/write, metadata read), установка, App ID, private key → Cloudflare; `OWNER_USER_ID`, `GITHUB_ORG`, `ALLOWED_ORIGIN`, allowlist, visibility, selected repo ids; Worker + Durable Object namespace, `wrangler deploy`, секреты `GITHUB_APP_PRIVATE_KEY`, `DEPLOYMENT_SALT`; live smoke | PROXY_V1 §15 (8 пунктов) | владелец | прокси secrets/variables для консоли и снятие owner-only с переменных | API-невозможно | Ждёт «go» владельца на PR0→PR5 и issue в `fah-proxy` (PROXY_V1 §18); открытые вопросы — allowlist и `SECRET_VISIBILITY` |
@@ -1060,7 +1065,7 @@ UI-щелчок), где это настраивается, кто это дел
 
 Эти пункты не получают класс: они меняют контракт или приоритет и ждут
 ответа владельца. Живой реестр решений ведёт координатор (OWNER_MEMO); здесь
-только те, что пришли из источников этого инвентаря 2026-12-17:
+только те, что пришли из источников этого инвентаря 2026-12-19:
 
 - **HARNESS_YML §11:** (1) org scope Variables; (2) где хранить индекс
   managed-переменных; (3) копии `harness.yml` по репо vs runtime fetch;
@@ -1294,7 +1299,7 @@ UI-щелчок), где это настраивается, кто это дел
     workflow, печатающий фактический `GET /installation/repositories`
     (покрытие App), но ни runbook (§6 «с чего начать день»), ни план его не
     называют.
-12. **Инвентарь отставал от контура владельца (2026-12-08 → 2026-12-17).**
+12. **Инвентарь отставал от контура владельца (2026-12-08 → 2026-12-19).**
     Сверка с OWNER_MEMO/LAWS L5/HARNESS_YML §11/PROXY_V1 §15/
     VECTOR_MEMORY §9 добавила пункты контура B: Environment
     `memory-publish`, `KIWI_API_KEY_1`, `namespace_id`/Workers-секреты
