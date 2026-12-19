@@ -24,7 +24,15 @@ Target-репозиторий harness; задачи и надзор — в `fah-
 | [`architecture/`](architecture/) | `architecture.md` — архитектура харнеса |
 | [`operations/`](operations/) | `operations.md` — ежедневные операции, инциденты, переменные состояния |
 | [`runbooks/`](runbooks/) | `operator-runbook.md` — руководство оператора (ручные шаги, «краны», секреты) |
-| [`guides/`](guides/) | `bootstrap.md`, `security.md`, `spec-flow.md`, `CAPABILITIES.md` (append-only реестр возможностей), `agent-guide-<repo>.md` — per-repo справочники агента: `agent-guide-core.md`, `agent-guide-work.md`, `agent-guide-verify.md`, `agent-guide-manage-settings.md` |
+| [`guides/`](guides/) | `bootstrap.md`, `security.md`, `spec-flow.md`, `CAPABILITIES.md` (append-only реестр возможностей), `agent-guide-<repo>.md` — per-repo справочники агента: [`agent-guide-core.md`](guides/agent-guide-core.md), [`agent-guide-work.md`](guides/agent-guide-work.md), [`agent-guide-verify.md`](guides/agent-guide-verify.md), [`agent-guide-manage-settings.md`](guides/agent-guide-manage-settings.md) |
+
+## Гайды агентов
+
+- [`guides/agent-guide-verify.md`](guides/agent-guide-verify.md) — рабочий
+  справочник по внешнему проверяющему `fah-verify`: режимы проверки
+  `site|app|python|bot`, запуск `verify-patch|verify-ref|verify-live`,
+  маршрутизация Q2-ключа meta-review через `fah.config.yml` +
+  `scripts/nvidia_key.py` и гейты `meta-review`/exact-SHA.
 
 ## Проверка
 

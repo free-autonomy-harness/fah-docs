@@ -1,104 +1,170 @@
 # Справочник агента: fah-verify
 
-Компактный рабочий справочник для агента/субагента, работающего с внешним
-проверяющим `fah-verify` (независимый слой проверки FAH).
+Компактный рабочий справочник по внешнему проверяющему `fah-verify`.
+`fah-verify` живёт отдельным репозиторием и не требует workflow в целевых
+проектах: он проверяет присланный патч или коммит в чистом checkout'е и ставит
+commit status `external/verify` на head проверяемого PR. Первичные
+источники правды — merged код и тесты этого репозитория; план (`docs/plan`)
+лишь канон намерений.
 
 ## Где что лежит
 
 | Путь | Назначение |
 |---|---|
-| `checks.yml` | проверки target'ов (свои, не копия `core/targets/*.yml`) |
-| `scripts/verify.py` | основной скрипт проверки: clone → apply → checks → status `external/verify` |
-| `scripts/meta_review.py` | независимый LLM-ревьюер (meta-edit и kernel режимы) |
-| `scripts/static_site.py`, `scripts/node_vite.py`, `scripts/profiles.py` | профили проверок |
+| `checks.yml` | проверки target'ов (свои, не копия target-манифестов ядра) |
+| `fah.config.yml` | декларативный конфиг: провайдеры, очереди, лимиты ключей, потоки meta-review |
+| `scripts/verify.py` | три фазы: `prepare` → `run-checks` → `post-status` |
+| `scripts/profiles.py` | режимы `site|app|python|bot`, исторические алиасы, автодетект |
+| `scripts/static_site.py`, `scripts/node_vite.py` | проверки статического сайта и Node/Vite-приложения |
 | `scripts/node_vite_smoke.cjs` | доверенный браузерный smoke (Playwright) |
-| `scripts/post_verify_status.py` | публикация commit status |
-| `review/meta_review_prompt.md`, `review/kernel_review_prompt.md` | промпты ревьюера |
+| `scripts/post_verify_status.py` | fallback failure status (никогда не ставит success) |
+| `scripts/meta_review.py` | независимый LLM-ревьюер meta-edit / kernel / manual-channel |
+| `scripts/review_streams.py` | потоки ревью, выбор потока, lease-схема (единый источник правды) |
+| `scripts/stream_lease.py` | CLI захвата и освобождения lease потока |
+| `scripts/nvidia_key.py` | выбор ИМЕНИ NVIDIA-ключа Q2 по `fah.config.yml` |
+| `review/*.md` | промпты ревьюера (meta-edit, kernel, target-register, manual-channel) |
 | `.github/workflows/verify.yml` | `verify-patch`, `verify-ref`, `verify-live` |
 | `.github/workflows/meta-review.yml` | `verify / meta-review` |
 | `.github/workflows/ci.yml` | нативный CI |
 | `tests/` | юнит-тесты без сети |
 
-## Режимы и профили
-
-`fah-verify` проверяет целевой репозиторий в одном из четырёх режимов:
+## Режимы проверки: site | app | python | bot
 
 | Режим | Для чего | Проверки |
 |---|---|---|
-| `site` | статический сайт | HTML, локальные ссылки, live-URL |
-| `app` | Node/Vite-приложение | `npm ci`, typecheck, тесты, build, браузерный smoke |
-| `python` | Python-проект | компиляция, unittest, артефакты, секрет-гигиена |
+| `site` | статический сайт | структура HTML, локальные ссылки, live-URL |
+| `app` | Node/Vite-приложение | `npm ci`, typecheck, unit-тесты, build, браузерный smoke |
+| `python` | Python-проект | `py_compile`, unittest, артефакты, секрет-гигиена |
 | `bot` | серверный Python-бот | как `python`, плюс bot-маркеры и bot-секреты |
 
-Выбор режима (приоритет, выше — сильнее):
+Выбор режима (приоритет сверху вниз):
 
 1. `--mode` в CLI (`site`, `app`, `python`, `bot`);
 2. секция `modes:` в `checks.yml`;
 3. `--profile` в CLI (исторический профиль);
-4. секция `profiles:` в `checks.yml` (историческая);
-5. автодетект по checkout'у (`bot > python > app > site`).
+4. секция `profiles:` в `checks.yml`;
+5. автодетект по checkout'у: `bot > python > app > site`.
 
-Алиасы исторических имён профилей: `static-site` → `site`,
-`node-app` → `app`, `node-vite` → `app`. Неизвестный профиль/режим — ошибка.
-
-Секция `modes:` в `checks.yml` (контракт, общий с `fah-core`) сейчас объявляет:
-`sandbox: app`, `lab: app`, `fain: site`, `console: app`, `core: python`.
-Это список на момент проверки; при подключении нового target добавьте его
-явный режим, чтобы не полагаться на автодетект. Если target отсутствует в
-`targets:` секции, действует базовый `readme-exists`, а режим выбирается по
-`modes:` либо автодетекту.
-
-Контракт `mode: site|app|python|bot` внедрён в работающие verify-прогоны;
-актуальную live-политику всегда смотрите в `checks.yml` и реестре
-возможностей CV161, а не в старом двухпрофильном описании.
+Алиасы исторических имён профилей: `static-site` → `site`, `node-app` → `app`,
+`node-vite` → `app`. Неизвестный режим или профиль — ошибка (fail-closed), а не
+«всё зелёное». `checks.yml` целевого репозитория — источник истины о его
+объявленных режимах: при подключении target объявляйте режим явно, чтобы не
+полагаться на автодетект.
 
 Immunity: `verify.py` импортирует только собственные модули `scripts/` —
-никаких импортов из `fah-core`/`fah-work`; политики лежат здесь, а не в core.
+никаких импортов из `fah-core`/`fah-work`; политики проверки лежат здесь.
 
-## Режимы запуска
+## Режимы запуска: verify-patch | verify-ref | verify-live
 
-- `verify-patch`: скачивает artifact `work / agent`, применяет патч к
-  `base_sha` из `meta.json`, прогонит проверки, ставит `external/verify`.
-- `verify-ref` (`--skip-patch`): проверяет уже запушенный коммит без патча
-  (использует авто-revert).
-- `verify-live` (`mode=ref` + `live_url`): браузер против опубликованного URL,
-  ставит `external/verify` на `head_sha`.
+- `verify-patch` (`repository_dispatch: verify-patch`): скачивает artifact
+  `harness-output` агентского прогона, применяет `patch.diff` к `base_sha` из
+  `meta.json` (не к head PR), гоняет проверки и ставит `external/verify` на
+  head.
+- `verify-ref` (`verify-ref`, `--skip-patch`): проверяет уже запушенный коммит
+  без патча (используется для авто-revert PR, у которых нет artifact).
+- `verify-live` (`verify-live` = `mode=ref` + `live_url`): после деплоя
+  проверяет опубликованный URL. Для `site` — HTTP-проверка страницы, для
+  `app` — браузерный smoke. `--live-url` требует `--skip-patch` и не
+  поддерживается для `python`/`bot`.
+
+Контракт безопасности workflow (код target'а не исполняется вместе с токеном):
+
+- `prepare` (доверенный job, есть `TARGET_TOKEN`) клонирует target на base
+  SHA и применяет патч; код target'а здесь только раскладывается по файлам;
+- `checks` (job без секретов и без head SHA в argv/env) исполняет проверки;
+  head SHA живёт в `metadata.json` (права 0600), а не в окружении проверок;
+- `status` (доверенный job) публикует `external/verify`. Адресация статуса —
+  только по доверенным координатам: для PR head берётся из живого API по
+  номеру PR, а `verify-report.json` из недоверенного job даёт максимум вердикт
+  и детали failure. Устаревшее событие (head события не совпал с API) —
+  failure;
+- агрегирующий job `verify` — обязательный check: зелёный только при реальном
+  `external/verify=success`.
 
 Verifier всегда выставляет `external/verify` (success/failure), даже при
-падении clone/fetch/apply. Шаг `if: always()` ставит failure, если
-`verify.py` не запустился.
+падении clone/fetch/apply; fallback-скрипт никогда не ставит success. Пустой
+прогон тестов («Ran 0 tests» и аналоги) считается failure, таймаут убивает
+всю process group, общий бюджет проверок ограничен.
 
-## Meta-review (AI-ревьюер)
+## Meta-review и exact-SHA гейт
+
+`verify / meta-review` (`scripts/meta_review.py`) — независимый LLM-ревьюер
+изменений базового харнеса. Режимы:
 
 - **meta-edit**: PR в `fah-work` с label `harness:meta-edit`; ровно один файл
-  из allow-list + урок из `memory/published.json`.
-- **kernel** (CV152): PR в `fah-core` с ветки `harness/issue-*`; immune-пути
-  `manage-settings/` и `verify/` → reject до LLM.
-- Модель по умолчанию: переменная `REVIEW_MODEL` (текущее значение
-  `z-ai/glm-5.3-flash`; до этого minimax — дважды unavailable на kernel PR
-  `fah-core#59`, max_tokens поднят до 16384).
-- Модель-цепочка: `REVIEW_MODEL`, затем `z-ai/glm-5.3-flash` (fallback при
-  timeout/недоступности primary; уже полученный вердикт не переспрашивается).
-- Fail-closed: нет `REVIEW_API_KEY` → failure; непарсимый ответ → failure;
-  недоступность всех моделей цепочки → failure (не approve).
-- Результат публикуется обычным комментарием в PR; GitHub review
-  (`APPROVE`/`REQUEST_CHANGES`) не создаётся. Merge-гейт — только check run
-  `meta-review` на head SHA.
+  из allow-list плюс урок из `memory/published.json`;
+- **kernel**: PR в `fah-core` с ветки `harness/issue-*`; контекст задачи из
+  issue; immune-пути `manage-settings/` и `verify/` отклоняются до LLM;
+- **manual-channel**: только явный payload `mode=manual-channel` с
+  `channel_id` и exact 40-символьным head SHA;
+- **target-register** — отдельный промпт для реестра target'ов.
+
+Гейт: check run `meta-review` на **exact head SHA** должен быть `success`.
+Вердикт публикуется обычным комментарием PR, а не GitHub review
+(`APPROVE`/`REQUEST_CHANGES`); новый коммит = новый head, старые вердикты не
+переиспользуются.
+
+Fail-closed: нет ключа → failure; непарсимый ответ всех моделей цепочки →
+failure; все модели недоступны → failure (никогда не approve). Усечённый diff
+(`MAX_DIFF_CHARS`) запрещает approve: промпт требует reject «diff truncated»,
+а код понижает approve модели; файл без patch в files API при усечении даёт
+детерминированный reject до LLM.
+
+Бюджеты: workflow ставит `REVIEW_BUDGET_SECONDS=2100`,
+`REVIEW_LLM_TIMEOUT=900`, `REVIEW_PUBLISH_RESERVE_SECONDS=60` при job timeout
+40 минут; дефолты самого скрипта при прямом запуске без workflow env —
+1500/600/60. `REVIEW_MAX_ATTEMPTS=2`; цепочка deadline-aware и останавливается
+fail-closed, если остаток бюджета меньше резерва публикации.
 
 Триггеры: `repository_dispatch` (`meta-review`), `pull_request` с label
 `harness:meta-edit`, `workflow_dispatch`.
 
-## Устаревшее (не использовать)
+## Потоки ревью и Q2-ключ
 
-- Старые имена `harness-*` заменены на `fah-*` (CV156, применено 2026-12-14:
-  в т.ч. `harness-core` → `fah-core`, `harness-work` → `fah-work`,
-  `harness-console` → `fah-console`; старые имена редиректят); на GitHub уже
-  `fah-verify`.
-- sandbox/lab удалены 2026-12-09 (манифесты архивные, `enabled: false`).
-- Gemini заменён на одну `NVIDIA_API_KEY` (CV148).
-- Ручной merge не norma: авто-merge контуром AI-review + trusted merger.
+Список потоков декларативен: `review.streams` в `fah.config.yml` (env
+`REVIEW_STREAMS` — явный override). Число потоков не хардкодится. У каждого
+потока свои модели (primary → fallback) и явный `key_env`; отсутствующий ключ
+никогда не подменяется чужим (`KeyUnavailableError`), при 401 цепочка
+переходит на следующий живой ключ. Смешанный поток (NVIDIA + SubQ модели) или
+чужой `key_env` отклоняется fail-closed.
 
-## Команды тестов (verify)
+Выбор потока: свободный SubQ-поток предпочтительнее (безлимитный провайдер не
+делит ключ с NVIDIA-очередями), иначе lowest-numbered свободный; все заняты →
+явная ошибка `StreamCapacityError` (shared-потока нет). Занятость считается по
+активным lease-check-run'ам `meta-review-stream-lease` на закреплённом
+anchor-коммите с TTL; гонка разрешается детерминированно по id check run.
+Ёмкость ключа — сумма декларативных лимитов `providers.<p>.limit` живых ключей
+(`HARNESS_KEY_LIMIT_<PROVIDER>` может перекрыть), а не магическая константа.
+
+### Q2: откуда meta-review берёт NVIDIA-ключ
+
+Очереди NVIDIA: **Q1 / issue** — base `NVIDIA_API_KEY` и нечётные
+`NVIDIA_API_KEY_1/3/5…`; **Q2 / service** — чётные `NVIDIA_API_KEY_2/4/6…`.
+Meta-review относится к Q2 (service). SubQ-ключи (`SUBQ_API_KEY`,
+`SUBQ_API_KEY_2…`) идут отдельным провайдером через `key_env` потоков, не через
+NVIDIA-очередь.
+
+Маршрутизация уже существующая, новый селектор не нужен:
+
+1. `fah.config.yml` объявляет `providers.nvidia.secret:
+   VERIFY_NVIDIA_API_KEY`, `queue: service`, `limit: 1`.
+2. Шаг workflow «Resolve Q2 NVIDIA key» передаёт `scripts/nvidia_key.py`
+   только явный allowlist NVIDIA-имён и repo-алиас:
+   `python3 scripts/nvidia_key.py --queue service --discriminator "$PR_NUMBER"`.
+3. Selector: явный алиас `VERIFY_NVIDIA_API_KEY` приоритетен, если задан;
+   иначе динамическая ротация чётных `NVIDIA_API_KEY_2/4/6…` (стабильно по
+   `PR_NUMBER`: `index = discriminator % len(candidates)`).
+4. Fallback Q2 → Q1 запрещён: service-очередь никогда не берёт
+   `NVIDIA_API_KEY` или нечётный ключ; нет подходящего ключа — явная ошибка.
+5. Наружу отдаётся только ИМЯ ключа; значение кладётся в masked
+   `GITHUB_ENV` (`REVIEW_API_KEY`) и не печатается. Полный дамп секретов в
+   env запрещён; selector читает bounded allowlist имён.
+
+Диапазон `1..16` — allowlist ИМЁН, а не ёмкость: добавление
+`NVIDIA_API_KEY_4` без правок кода или переменных включает его в Q2 на
+следующем прогоне. Ёмкость считается по живым ключам и декларативным лимитам.
+
+## Локальная проверка
 
 ```bash
 pip install -r requirements.txt
