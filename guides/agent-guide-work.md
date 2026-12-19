@@ -20,8 +20,19 @@ Docker, отдаёт патч артефактом. Переименование
 
 Fallback сохраняет накопленные правки и передаёт следующей модели ограниченный
 redacted handoff (`harness-state`, список файлов, хвост лога). Общий бюджет
-цепочки `HARNESS_CHAIN_BUDGET_SECONDS=19800` (330 мин); шесть preflight по
-300 секунд добавляют ещё 30 минут, итого лимит job 360 минут.
+цепочки `HARNESS_CHAIN_BUDGET_SECONDS` workflow считает как лимит job минус
+20 минут запаса: при штатных 360 минутах это 20400 с (340 мин). Сумма
+маршрутов 6 × 3300 с = 19800 с (330 мин) плюс шесть preflight по 300 с;
+цепочка останавливается МЯГКО на бюджете, чтобы шаг Upload harness output
+успел отдать артефакт.
+
+Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SECONDS`) heartbeat пишет
+`elapsed`, `last_activity` и `age` и убивает контейнер, если прогресса нет
+дольше `HARNESS_ROUTE_IDLE_SECONDS` (default 1200 с, 0 отключает). Прогрессом
+считаются и изменения файлов workspace/out, и непустой вывод контейнера
+(stdout/stderr читаются потоком), поэтому живой медленный вызов не выглядит
+зависшим. Некорректное значение переменной (не число или отрицательное)
+игнорируется с warning'ом в пользу дефолта.
 
 - `scripts/preflight_once.py` — короткий `2+2` preflight NVIDIA перед каждым
   маршрутом; лимит 300 с (`PREFLIGHT_TIMEOUT_SECONDS`), при неудаче маршрут
@@ -41,8 +52,12 @@ redacted handoff (`harness-state`, список файлов, хвост лог�
   прошлых routes не принимаются (stale response).
 - Нет жёсткого лимита 120 с: `timeout_seconds: null` = оставшееся время текущего
   main route (`HARNESS_ROUTE_DEADLINE`).
-- `scripts/subagent_once.py` — один bounded NVIDIA вызов отдельным процессом
-  (`NVIDIA_SUBAGENT_HTTP_TIMEOUT`, default 110 с). Монитор:
+- `scripts/subagent_once.py` — один bounded вызов отдельным процессом
+  (`NVIDIA_SUBAGENT_HTTP_TIMEOUT`, default 110 с). Без `HERMES_BASE_URL` —
+  NVIDIA API и `NVIDIA_API_KEY`; с `HERMES_BASE_URL` — OpenAI-compatible
+  роутер `<base>/chat/completions` (`FREELLMAPI_KEY`, fallback
+  `NVIDIA_API_KEY`). Роль `coding` остаётся NVIDIA-only: при router endpoint
+  она fail-closed. Монитор: `--base-url` (default `HERMES_BASE_URL`),
   `--max-parallel "${HARNESS_SUBAGENT_MAX_PARALLEL:-4}"`.
 
 ## Память агента (shadow / baseline / playbook / retrieved)
@@ -64,6 +79,52 @@ redacted handoff (`harness-state`, список файлов, хвост лог�
 - `scripts/prompt.en.md` — английская версия промпта, ответ **на русском**.
 - Переключатель `EN_PROMPT_RU_RESPONSE` (default off).
 
+## Test-user: request ledger
+
+- `scripts/test_user_requests.py` строит **rebuilt materialized view** запросов:
+  GitHub (`issues?state=all`) — source of truth, локальный ledger состояние не
+  коммитит.
+- В unresolved ledger попадают только открытые запросы. Любой закрытый
+  issue (независимо от `state_reason`, не только `harness:done`) удаляется из
+  unresolved, но остаётся duplicate witness: отклонённый владельцем запрос не
+  пересоздаётся автоматически. Предикат witness'а — `resolved`
+  (`state == "closed"`), а `completed = resolved and harness:done` — только
+  классификация done/rejected для отчёта (закрытый `not_planned`:
+  `resolved=true, completed=false`); линковка закрытого witness'а запрещена
+  по `resolved`. Retry-событие — только `closed` + `harness:retry`: такой
+  issue не witness и попадает в `retries[]` dedup-артефакта. Открытый issue
+  с `harness:retry` или `state_reason="reopened"` имеет `retry=true`, но
+  остаётся canonical/open witness и в `retries[]` не попадает.
+- Открытые дубли с одинаковым canonical key схлопываются: canonical issue —
+  минимальный номер, остальные получают `duplicate_of`, не считаются
+  unresolved и не закрываются автоматически.
+- Identity запроса: короткий key (`console.create_repository`), нормализованный
+  title и fingerprint details; marker хранится в body issue.
+- Legacy issue без marker учитываются по `target:<alias>`; parent marker
+  необязателен, но если присутствует — должен совпадать.
+- Ошибка reconciliation/list запрещает создание нового issue (fail-closed),
+  но не роняет review/comment. В `dry_run` GitHub только читается: issue,
+  comment и sub-issue не меняются.
+- Concurrency workflow — по паре `issue_repo+issue` (один родитель-проект):
+  задачи создаёт только прогон своего родителя, поэтому одинаковые parent
+  не гоняются между reconcile и create, а разные проекты
+  (console/fain/ручной dispatch) идут параллельно и не отменяют pending
+  друг друга. `cancel-in-progress: false` сохранён (окно дубликата между
+  create_issue и записью ledger).
+- `out/test-user-ledger.json` (только unresolved, без body/transcript) и
+  компактный `out/test-user-dedup.json` попадают в существующий artifact
+  workflow. Witness для кандидата выбирается детерминированно по тирам:
+  open canonical → closed done (`closed_done`) → closed rejected
+  (`closed_rejected`); любой closed подавляет по совпадению `key` (также
+  title/details), классификация done/rejected меняет только
+  `reason`/`witness_class`. В dedup-файле для подавления есть `duplicate_of`
+  (`repo#issue` первичного witness'а), `also` (остальные совпавшие
+  witness'ы), `reason` (`open_key` / `open_title` / `open_details` /
+  `closed_done` / `closed_rejected` / `legacy_key` / `open_duplicate`),
+  `match`, `witness_class`, `state`, `state_reason`, `completed`, `url`,
+  `retry` и canonical `key`; `retries[]` содержит только
+  `closed` + `harness:retry` с `reason="harness:retry"`.
+
 ## Диагностика и секреты
 
 - Все маршруты используют `NVIDIA_API_KEY` (`key_env` в `model_chain.json`).
@@ -79,7 +140,7 @@ redacted handoff (`harness-state`, список файлов, хвост лог�
 
 - Не писать уроки, не править target-репо (sandbox/lab/fain) и контент-репо
   (хроника) руками, не закрывать/чистить issue напрямую.
-- Не трогать внутренние планы и `AGENTS.md`.
+- Не трогать внутренние планы (`docs/plan/*`) и `AGENTS.md`.
 - Не делать `manage / repo-new`, не создавать `targets/*.yml` вручную.
 
 ## Команды тестов (work)
