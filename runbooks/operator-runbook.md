@@ -457,7 +457,12 @@ App-токена + retry свежим клиентом).
 
 Несовместимо с `pairs` override — fail-fast в шаге валидации.
 
-### Итоговый отчёт: `python3 scripts/ab_compare.py <files-or-dirs> --format md`
+### Итоговый отчёт: `python3 fah-shell/scripts/ab_compare.py <files-or-dirs> --format md`
+
+Leaf-скрипт живёт в `fah-shell` (не в core): запускать из checkout'а
+`fah-core` как `python3 fah-shell/scripts/ab_compare.py` (так его вызывает
+`core / ab-compare`). Quality-хелперы и тесты листа:
+`fah-shell/scripts/ab_quality.py`, `fah-shell/tests/test_ab_quality.py`.
 
 Читает `ab_batch_report.json` (файл или директория рекурсивно) и печатает
 Markdown-отчёт. Качество считается только по_done парам — обе руки (baseline и
