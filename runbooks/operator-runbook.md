@@ -459,9 +459,10 @@ App-токена + retry свежим клиентом).
 
 ### Итоговый отчёт: `python3 fah-shell/scripts/ab_compare.py <files-or-dirs> --format md`
 
-Leaf-скрипт живёт в `fah-shell` (не в core): запускать из checkout'а
+Leaf-скрипт живёт в `fah-shell`: запускать из checkout'а
 `fah-core` как `python3 fah-shell/scripts/ab_compare.py` (так его вызывает
-`core / ab-compare`). Quality-хелперы и тесты листа:
+`core / ab-compare`). В `fah-core` есть и своя копия `scripts/ab_compare.py` —
+workflow её не использует. Quality-хелперы и тесты листа:
 `fah-shell/scripts/ab_quality.py`, `fah-shell/tests/test_ab_quality.py`.
 
 Читает `ab_batch_report.json` (файл или директория рекурсивно) и печатает
