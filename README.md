@@ -24,15 +24,38 @@ Target-репозиторий harness; задачи и надзор — в `fah-
 | [`architecture/`](architecture/) | `architecture.md` — архитектура харнеса |
 | [`operations/`](operations/) | `operations.md` — ежедневные операции, инциденты, переменные состояния |
 | [`runbooks/`](runbooks/) | `operator-runbook.md` — руководство оператора (ручные шаги, «краны», секреты) |
-| [`guides/`](guides/) | `bootstrap.md`, `security.md`, `spec-flow.md`, `CAPABILITIES.md` (append-only реестр возможностей), `agent-guide-<repo>.md` — per-repo справочники агента: [`agent-guide-core.md`](guides/agent-guide-core.md), [`agent-guide-work.md`](guides/agent-guide-work.md), [`agent-guide-verify.md`](guides/agent-guide-verify.md), [`agent-guide-manage-settings.md`](guides/agent-guide-manage-settings.md) |
+| [`guides/`](guides/) | гайды агентов по репозиториям и тематические руководства — полный список ниже |
 
-## Гайды агентов
+## Гайды
 
-- [`guides/agent-guide-verify.md`](guides/agent-guide-verify.md) — рабочий
-  справочник по внешнему проверяющему `fah-verify`: режимы проверки
-  `site|app|python|bot`, запуск `verify-patch|verify-ref|verify-live`,
-  маршрутизация Q2-ключа meta-review через `fah.config.yml` +
-  `scripts/nvidia_key.py` и гейты `meta-review`/exact-SHA.
+Справочники агента по репозиториям:
+
+- [`agent-guide-core.md`](guides/agent-guide-core.md) — `fah-core`: диспетчер,
+  проверки и publish.
+- [`agent-guide-work.md`](guides/agent-guide-work.md) — `fah-work`: воркер,
+  модель-цепочка, запуск в Docker, патч артефактом.
+- [`agent-guide-verify.md`](guides/agent-guide-verify.md) — внешний проверяющий
+  `fah-verify`: режимы проверки `site|app|python|bot`, запуск
+  `verify-patch|verify-ref|verify-live`, маршрутизация Q2-ключа meta-review
+  через `fah.config.yml` + `scripts/nvidia_key.py` и гейты
+  `meta-review`/exact-SHA.
+- [`agent-guide-manage-settings.md`](guides/agent-guide-manage-settings.md) —
+  `fah-manage-settings`: декларативная настройка GitHub (защита веток, Pages,
+  создание репозиториев), без записи кода.
+
+Тематические гайды:
+
+- [`bootstrap.md`](guides/bootstrap.md) — пошаговая установка харнеса.
+- [`security.md`](guides/security.md) — модель прав, App-токены, branch
+  protection.
+- [`spec-flow.md`](guides/spec-flow.md) — как работает SPEC: от вердикта `done`
+  до надзора от спецификации.
+- [`module-author-guide.md`](guides/module-author-guide.md) — как создать модуль
+  для FAH в своём репозитории, не меняя ядро.
+- [`freellmapi-runbook.md`](guides/freellmapi-runbook.md) — runbook
+  FreeLLMAPI-роутера как opt-in LLM-endpoint.
+- [`CAPABILITIES.md`](guides/CAPABILITIES.md) — append-only реестр возможностей
+  харнеса (CVxx).
 
 ## Проверка
 
