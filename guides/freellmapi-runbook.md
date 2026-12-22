@@ -135,10 +135,12 @@ NVIDIA-ключам, роутер дополнительного слота не
 2. `core / dispatch` (`issue_llm`) передаёт `llm=freellmapi` во вход
    `work / agent`.
 3. `agent.yml` при этом input'е выставляет на шаг агента:
-   `HERMES_BASE_URL` = `HARNESS_FREELLMAPI_BASE_URL` (default
-   `http://localhost:3001/v1`), `FREELLMAPI_KEY` = секрет, `HERMES_CHAIN_FILE`
-   = variable или `scripts/model_chain.freellmapi.json`. Без маркера все три
-   пустые — поведение прежнее, побайтово.
+   `HERMES_BASE_URL` = base URL шага роутера или `HARNESS_FREELLMAPI_BASE_URL`
+   (при пустом/loopback URL роутер поднимается внутри job; внешний HTTPS не
+   обязателен), `FREELLMAPI_KEY` = секрет, `HERMES_CHAIN_FILE`
+   = variable или `scripts/model_chain.freellmapi.json`. Пустой
+   `HERMES_BASE_URL` при `llm=freellmapi` — fail-closed ошибка. Без маркера все
+   три пустые — поведение прежнее, побайтово.
 4. Цепочка по умолчанию — одна запись `freellmapi-auto`: `provider:
    freellmapi`, `model: "auto"` (роутер сам выбирает модель), `key_env:
    FREELLMAPI_KEY`, `timeout_seconds: 3300`, preflight `max_tokens: 256`.
@@ -154,8 +156,10 @@ NVIDIA-ключам, роутер дополнительного слота не
    `core / ab-batch` есть, также можно задать полем `llm` у пары в
    манифесте.
 
-`HERMES_DISABLED_ROUTES` — это список маршрутов NVIDIA-цепочки, который
-пишет smoke-gate `check-models` (`publish_smoke.py`). Роутер он не выключает
+`HERMES_DISABLED_ROUTES` — переменная, которой раньше smoke-gate `check-models`
+(`publish_smoke.py`) управлял списком маршрутов. Сейчас gate намеренно НЕ
+отключает маршруты: при зелёном smoke пишет `none`, при ошибке переменную не
+трогает. Роутер он не выключает
 (имя `freellmapi-auto` там не появляется). Не использовать его как kill switch
 для роутера: откат делается маркером и переменными (§6).
 
