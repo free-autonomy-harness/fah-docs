@@ -186,11 +186,11 @@ base SHA из target, а `external/verify` — из verify.
 ## 7. Smoke моделей
 
 В `fah-work` запустите `work / check-models` (workflow_dispatch). Должны
-пройти шесть маршрутов в порядке `model_chain.json` (chain v2, 2026-12-07):
-Kimi K3.1 Pro, GLM 5.3 Flash, MiniMax M3.1 Flash, Inkling 2 Small,
-Mistral Large 4, Nemotron Super VL 120B A12B. У каждого
-маршрута timeout 3300 с; расчёт общего бюджета цепочки и резервного core
-watchdog описан в [`architecture.md`](../architecture/architecture.md).
+пройти живые маршруты в порядке `model_chain.json` (chain v2; live 2026-12-22):
+MiniMax M3.1 Flash, Inkling 2 Small, Mistral Large 4 (2400 с, прямой
+провайдер), GLM 5.3 Flash. У NVIDIA-маршрутов timeout 3300 с; расчёт общего
+бюджета цепочки и резервного core watchdog описан в
+[`architecture.md`](../architecture/architecture.md).
 
 ## 8. Phase 0: глобальный dry-run
 
