@@ -9,7 +9,7 @@ Docker, отдаёт патч артефактом. Переименование
 ## Модели и цепочка (`model_chain.json`)
 
 Единый список для основного агента и субагентов, с таймаутом каждого маршрута
-`timeout_seconds: 3300`:
+`timeout_seconds` из `model_chain.json`:
 
 1. `moonshotai/kimi-k3.1-pro` — Kimi K3.1 Pro
 2. `z-ai/glm-5.3-flash` — GLM 5.3 Flash
@@ -22,9 +22,12 @@ Fallback сохраняет накопленные правки и переда�
 redacted handoff (`harness-state`, список файлов, хвост лога). Общий бюджет
 цепочки `HARNESS_CHAIN_BUDGET_SECONDS` workflow считает как лимит job минус
 20 минут запаса: при штатных 360 минутах это 20400 с (340 мин). Сумма
-маршрутов 6 × 3300 с = 19800 с (330 мин) плюс шесть preflight по 300 с;
-цепочка останавливается МЯГКО на бюджете, чтобы шаг Upload harness output
-успел отдать артефакт.
+маршрутов и preflight'ов зависит от `model_chain.json`: N маршрутов chain v2
+с их timeout'ами плюс N preflight по 300 с, где N и timeout'ы читаются из
+файла на дату прогона (снимок 2026-12-22, live `fah-work` main: 4 маршрута,
+3 × 3300 с + 1 × 2400 с = 205 мин, preflight 4 × 300 с = 20 мин); цепочка
+останавливается МЯГКО на бюджете, чтобы шаг Upload harness output успел
+отдать артефакт.
 
 Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SECONDS`) heartbeat пишет
 `elapsed`, `last_activity` и `age` и убивает контейнер, если прогресса нет
