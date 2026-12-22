@@ -160,11 +160,11 @@ FSM: `task` → `active` → (publish/done) или `failed` → `blocked` (2 о�
   разрешён.
 - Контур недоступен → `harness:needs-approval` (ручной merge как fallback).
 
-## OAuth-worker (oauth-worker-tool) #166
+## OAuth-worker (dev-oauth, бывш. oauth-worker-tool) #166
 
 #166: мусорный `oauth-worker` удалён (`repo-new mode=delete`), PR#167 закрыт,
-variable удалена; канонический репо — `oauth-worker-tool` (без префикса
-`fah-`/`harness-`, target-манифест `targets/oauth-worker-tool.yml`). Это
+variable удалена; канонический репо — `dev-oauth` (бывш. `oauth-worker-tool`,
+`dev-` = репо только для разработки; target-манифест `targets/oauth-worker-tool.yml`). Это
 Cloudflare Worker для code-exchange OAuth (`/exchange`, алиас `/token`,
 `/health`); client secret хранится только в секретах воркера. В main уже
 есть `worker.js`, `wrangler.toml`, README и offline-тесты; deploy воркера
