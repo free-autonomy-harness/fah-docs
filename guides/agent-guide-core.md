@@ -205,18 +205,12 @@ dispatch/poll → restore).
 - `ab_batch --max-new-pairs N` (`580e2fe`) — лимит создаваемых пар (инцидент: create-issues
   создал все pair17–53, закрыто 62 + 12 лишних).
 
-## Harness² durable lab
+## Harness² durable lab (переехала в fah-shell)
 
-Лаборатория живёт в `.harness-state/harness2-lab` (переопределить `HARNESS2_LAB_DIR`) — не в
-`/tmp` (эфемерный). Путь приводится к абсолютному **до** `cd "$LAB_DIR"`.
-Режимы `scripts/harness2_lab.sh`:
-- `setup` — checkout/venv/JobBench setup (кэш dependencies);
-- `check` — конфигурация без модельных вызовов;
-- `run` — k=1, один домен/одна задача + judge + report (нужен `NVIDIA_API_KEY`);
-- `path` — печатает разрешённые durable-пути, без сети и клонов; guard на не-clone каталог.
-В CI: `actions/cache` на `.harness-state/harness2-lab` (ключ по `hashFiles('scripts/harness2_lab.sh')`)
-+ `actions/upload-artifact` для `runs/jb/` (персистентная копия результатов). `.gitignore`:
-`.harness-state/`.
+Лаборатории `harness2_lab.sh` в `fah-core` больше нет: реализация и workflow
+`harness2-lab.yml` живут в `fah-shell` (регрессионный тест
+`tests/test_harness2_lab_removed.py` запрещает их возврат в core). Режимы
+`setup/check/run/path`, кэш и artifact-шаги описаны в README/гайде `fah-shell`.
 
 ## Команды тестов (core)
 
@@ -224,14 +218,14 @@ dispatch/poll → restore).
 pip install -r requirements.txt
 python -m unittest discover -s tests -v
 python scripts/check_config.py    # манифесты, guard rules, workflowы
-python scripts/check_docs.py      # битые ссылки, нумерация CVxx
-python3 -m unittest tests.test_check_docs tests.test_report_consistency -q
+python3 -m unittest tests.test_report_consistency -q
 ```
 
-Docs check в CI: `scripts/check_docs.py` в `.github/workflows/test.yml` этого
-репо — авторитетный гейт, скрипт живёт здесь. Канон документации и реестр CVxx
+Docs check живёт в `fah-docs`: `python scripts/check_docs.py` и
+`tests.test_check_docs` запускаются её workflow `test.yml`; в `fah-core` CI
+гоняет только unittest и `check_config.py`. Канон документации и реестр CVxx
 живут в `fah-docs` (`guides/CAPABILITIES.md`); после #282 core-копии
-документации нет, поэтому shadow-прогон с пином на checkout не нужен.
+документации нет.
 
 ## Запреты агента
 

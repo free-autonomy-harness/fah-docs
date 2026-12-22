@@ -50,7 +50,7 @@ GitHub `fah-manage-settings` (декларативная настройка ор
 
 `bootstrap/app-manifest.yml` — файл-источник прав Admin App. Ожидаемые права:
 `administration`, `contents`, `issues`, `pull_requests`, `actions`, `pages`,
-`variables` — `write`; `checks` — `write`; `metadata` — `read`. Права
+`variables`, `workflows` — `write`; `checks`, `statuses`, `metadata` — `read`. Права
 проверяются через `GET /app/installations` и практические пробы
 (`app_permissions.py`). Права App меняются только в UI GitHub.
 
