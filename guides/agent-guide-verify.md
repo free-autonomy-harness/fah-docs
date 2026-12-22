@@ -110,8 +110,8 @@ failure; все модели недоступны → failure (никогда н
 а код понижает approve модели; файл без patch в files API при усечении даёт
 детерминированный reject до LLM.
 
-Бюджеты: workflow ставит `REVIEW_BUDGET_SECONDS=2100`,
-`REVIEW_LLM_TIMEOUT=900`, `REVIEW_PUBLISH_RESERVE_SECONDS=60` при job timeout
+Бюджеты: workflow ставит `REVIEW_BUDGET_SECONDS=1800`,
+`REVIEW_LLM_TIMEOUT=600`, `REVIEW_PUBLISH_RESERVE_SECONDS=60` при job timeout
 40 минут; дефолты самого скрипта при прямом запуске без workflow env —
 1500/600/60. `REVIEW_MAX_ATTEMPTS=2`; цепочка deadline-aware и останавливается
 fail-closed, если остаток бюджета меньше резерва публикации.
