@@ -938,10 +938,9 @@ endpoint'е. Варианты:
   глобального). Значение прокидывается в `agent.yml`; **новые issue,
   созданные батчем, получают маркер `llm: freellmapi` в теле автоматически**;
   `llm` попадает в отчёт.
-- ⚠️ В workflow `core / ab-batch` input `llm` на 2026-12-12 **не добавлен**:
-  через Actions `llm` задаётся только полем `llm` в манифесте
-  (`scripts/ab_batch.yml`); input нужно добавлять отдельным изменением
-  workflow.
+- В workflow `core / ab-batch` input `llm` теперь есть (проверено в коде
+  2026-12-22): choices `freellmapi`; пусто = обычный путь (NVIDIA); поле `llm`
+  в манифесте пары (`scripts/ab_batch.yml`) по-прежнему переопределяет input.
 - A/B pin (`model_route` + `HERMES_DISABLED_ROUTES`, §5) совместим: failover
   strict — только внутри группы одной модели.
 
