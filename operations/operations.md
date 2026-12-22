@@ -211,16 +211,20 @@ GH_TOKEN=... python scripts/notify.py \
 - Лейбл `harness:dry-run` всегда включает dry-run для конкретной issue.
 - `FORCE_MERGE` осознанно обходит любой dry-run для выбранного publish.
 - `WATCHDOG_MINUTES` — repo variable core, override резервного watchdog. Default
-  450 минут: chain v2 — бюджеты маршрутов 3300 с × 6 = 330 мин, preflight
-  6×300 секунд — ещё 30, плюс запас на setup/verify/publish (расчёт —
-  [`architecture.md`](../architecture/architecture.md), «Модели и watchdog»).
+  450 минут: chain v2 по снимку 2026-12-22 — 3300 с × 3 + 2400 с = 205 мин,
+  preflight 4×300 секунд — ещё 20, плюс запас на setup/verify/publish (расчёт и
+  состав маршрутов — [`architecture.md`](../architecture/architecture.md),
+  «Модели и watchdog», и `work/scripts/model_chain.json`).
   При hard stop GitHub-hosted
   work/job на 360 минутах active должен очистить notify; watchdog нужен только
   если notify потерян. Сумма бюджетов **меньше** лимита job'а — раньше
   (7200+5400+3×3600 с = 390 мин) job-timeout мог убить job до загрузки артефакта.
-- `HARNESS_CHAIN_BUDGET_SECONDS` (work, default 19800) — общий бюджет цепочки
-  (chain v2, 6 маршрутов); при исчерпании цепочка останавливается мягко **до**
-  следующего маршрута, и накопленная работа уходит в partial, а не в /dev/null.
+- `HARNESS_CHAIN_BUDGET_SECONDS` (work; в `run_chain.py` default 0, значение
+  передаёт workflow: `(лимит job − 20 минут запаса) × 60` = 20400 с при 360
+  минутах) — общий бюджет цепочки (chain v2; число маршрутов и timeout'ы — из
+  `model_chain.json`, снимок 2026-12-22 — 4 маршрута); при исчерпании
+  цепочка останавливается мягко **до** следующего маршрута, и накопленная
+  работа уходит в partial, а не в /dev/null.
 
 ## Очистка
 

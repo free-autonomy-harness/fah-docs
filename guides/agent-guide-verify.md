@@ -116,8 +116,34 @@ failure; все модели недоступны → failure (никогда н
 1500/600/60. `REVIEW_MAX_ATTEMPTS=2`; цепочка deadline-aware и останавливается
 fail-closed, если остаток бюджета меньше резерва публикации.
 
-Триггеры: `repository_dispatch` (`meta-review`), `pull_request` с label
-`harness:meta-edit`, `workflow_dispatch`.
+Триггеры: только `repository_dispatch` (`meta-review`) и `workflow_dispatch`
+(ручной прогон). `pull_request` удалён намеренно: для этого события GitHub
+исполняет workflow-файл и checkout из PR (merge ref), то есть код PR получал
+reviewer App-токен и `REVIEW_API_KEY`; к тому же meta-edit PR живут в
+`fah-work`, где snapshot `memory/published.json` из base `fah-verify` не
+существует, и триггер был мёртв. События `opened`/`synchronize`/`reopened`
+тоже не используются: вердикт запрашивается явным dispatch, а не каждым
+обновлением PR.
+
+### Reviewer App: токен и identity-check
+
+Токен независимого reviewer App выпускается только парой `REVIEWER_APP_ID`
+(repo-секрет) + организационный `APP_PRIVATE_KEY` (ключ именно reviewer App;
+отдельный секрет не нужен). Fallback id на `APP_ID` запрещён: от подмены
+защищает pin по id, а merger аутентифицирует вердикт по App id.
+
+Preflight до выпуска токена (fail-closed) требует непустые `REVIEWER_APP_ID`,
+`EXPECTED_REVIEWER_APP_ID` (repository variable) и `APP_PRIVATE_KEY`, а также
+совпадение selected id с ожидаемым; значения в лог не печатаются. После
+выпуска токена identity-check (`scripts/reviewer_app_identity.py`) минтит
+RS256 JWT из `APP_PRIVATE_KEY` (openssl subprocess, без новых зависимостей),
+делает `GET /app` этим JWT и сверяет `id` ответа с `EXPECTED_REVIEWER_APP_ID`:
+mismatch или ошибка → fail; в лог попадает только match/mismatch, без id,
+ключа, JWT и payload.
+
+Права токена узкие: `Contents: read`, `Checks: write`, `Issues: read`,
+`Pull requests: write` (запись в pull requests нужна для комментария с
+вердиктом; запись в issues не нужна).
 
 ## Потоки ревью и Q2-ключ
 
