@@ -9,25 +9,22 @@ Docker, отдаёт патч артефактом. Переименование
 ## Модели и цепочка (`model_chain.json`)
 
 Единый список для основного агента и субагентов, с таймаутом каждого маршрута
-`timeout_seconds` из `model_chain.json` (снимок live `fah-work` main
-2026-12-22):
+`timeout_seconds: 3300`:
 
-1. `minimaxai/minimax-m3.1-flash` — MiniMax M3.1 Flash (3300 с)
-2. `thinkingmachines/inkling-2-small` — Inkling 2 Small (3300 с)
-3. `mistral-large-4` — Mistral Large 4 (2400 с)
-4. `z-ai/glm-5.3-flash` — GLM 5.3 Flash (3300 с)
+1. `moonshotai/kimi-k3.1-pro` — Kimi K3.1 Pro
+2. `z-ai/glm-5.3-flash` — GLM 5.3 Flash
+3. `minimaxai/minimax-m3.1-flash` — MiniMax M3.1 Flash
+4. `thinkingmachines/inkling-2-small` — Inkling 2 Small
+5. `mistralai/mistral-large-4-1t-a52b` — Mistral Large 4
+6. `nvidia/nemotron-3.5-super-vl-120b-a12b` — Nemotron Super VL 120B A12B
 
 Fallback сохраняет накопленные правки и передаёт следующей модели ограниченный
 redacted handoff (`harness-state`, список файлов, хвост лога). Общий бюджет
 цепочки `HARNESS_CHAIN_BUDGET_SECONDS` workflow считает как лимит job минус
 20 минут запаса: при штатных 360 минутах это 20400 с (340 мин). Сумма
-маршрутов и preflight'ов зависит от `model_chain.json`: N маршрутов chain v2
-с их timeout'ами плюс N preflight по 300 с, где N и timeout'ы читаются из
-файла на дату прогона (снимок 2026-12-22, live `fah-work` main: 4 маршрута,
-3 × 3300 с + 1 × 2400 с = 12300 с = 205 мин, preflight 4 × 300 с = 20 мин,
-итого 225 мин); цепочка
-останавливается МЯГКО на бюджете, чтобы шаг Upload harness output успел
-отдать артефакт.
+маршрутов 6 × 3300 с = 19800 с (330 мин) плюс шесть preflight по 300 с;
+цепочка останавливается МЯГКО на бюджете, чтобы шаг Upload harness output
+успел отдать артефакт.
 
 Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SECONDS`) heartbeat пишет
 `elapsed`, `last_activity` и `age` и убивает контейнер, если прогресса нет

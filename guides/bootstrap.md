@@ -76,9 +76,9 @@ gh secret set APP_PRIVATE_KEY < key.pem --repo OWNER/fah-verify
 
 Secrets:
 
-- `NVIDIA_API_KEY` — один ключ для всех NVIDIA-маршрутов chain v2 из
-  `work/scripts/model_chain.json` (состав и число маршрутов задаёт файл;
-  канон расчёта бюджета цепочки зафиксирован в `architecture.md`).
+- `NVIDIA_API_KEY` — один ключ для всех шести маршрутов NVIDIA из
+  `work/scripts/model_chain.json` (Kimi, GLM, MiniMax, Inkling, Mistral,
+  Nemotron).
 
 Variables (опционально):
 
@@ -186,10 +186,11 @@ base SHA из target, а `external/verify` — из verify.
 ## 7. Smoke моделей
 
 В `fah-work` запустите `work / check-models` (workflow_dispatch). Должны
-пройти все маршруты chain v2 в порядке `model_chain.json` (состав и число
-задаёт файл). Timeout у каждого маршрута свой, из `model_chain.json`; расчёт
-общего бюджета цепочки и резервного core watchdog описан в
-[`architecture.md`](../architecture/architecture.md).
+пройти шесть маршрутов в порядке `model_chain.json` (chain v2, 2026-12-07):
+Kimi K3.1 Pro, GLM 5.3 Flash, MiniMax M3.1 Flash, Inkling 2 Small,
+Mistral Large 4, Nemotron Super VL 120B A12B. У каждого
+маршрута timeout 3300 с; расчёт общего бюджета цепочки и резервного core
+watchdog описан в [`architecture.md`](../architecture/architecture.md).
 
 ## 8. Phase 0: глобальный dry-run
 
