@@ -32,9 +32,10 @@ Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SEC
 зависшим. Некорректное значение переменной (не число или отрицательное)
 игнорируется с warning'ом в пользу дефолта.
 
-- `scripts/preflight_once.py` — короткий `2+2` preflight NVIDIA перед каждым
-  маршрутом; лимит 300 с (`PREFLIGHT_TIMEOUT_SECONDS`), при неудаче маршрут
-  пропускается без основного вызова.
+- `scripts/preflight_once.py` — короткий `2+2` preflight перед каждым маршрутом:
+  NVIDIA по умолчанию, иначе endpoint провайдера (subq/прямые) или
+  `HERMES_BASE_URL`; лимит 300 с (`PREFLIGHT_TIMEOUT_SECONDS`), при неудаче
+  маршрут пропускается без основного вызова.
 - `scripts/run_chain.py` — цепочка маршрутов, handoff между ними.
 - `scripts/make_patch.sh` — патч из workspace без `.git`.
 - `scripts/smoke_model.py` — smoke одного маршрута (`--preflight`, `--deep`).
@@ -62,14 +63,15 @@ Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SEC
 
 - `scripts/structured_memory.py` — read-only retrieval из versioned snapshot
   `memory/published.json` (записи нет, online learning нет). Schema +
-  quarantine + forbidden-pattern checks, лексический/BM25 поиск, максимум 3
-  урока, ограниченный token budget, namespace target+task+language.
+  forbidden-pattern checks, лексический top-k (без BM25), максимум 3
+  урока, ограниченный token budget, namespace target+task+language;
+  карантин невалидных уроков ведёт публикатор `extract_lesson.py`.
 - Обычная очередь — **shadow**: snapshot читается, выборка пишется в
   `memory.json`, но prompt остаётся byte-identical baseline.
 - `HARNESS_MEMORY_ENABLED=true` — только после живого A/B-решения.
 - `memory/playbook.md` — статические правила для экспериментального режима;
   `HARNESS_MEMORY_PLAYBOOK=true` добавляет секцию правил в prompt.
-- `work / agent` принимает `memory_mode=baseline|shadow|playbook|retrieved`.
+- `work / agent` принимает `memory_mode=baseline|shadow|playbook|retrieved|full`.
   Обычная очередь — `shadow` (prompt без изменений).
 
 ## P5.5: английский промпт, русский ответ
