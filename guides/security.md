@@ -5,7 +5,7 @@
 - GitHub App `free-autonomy-harness-bot`, не PAT. Токены downscope по job через
   `actions/create-github-app-token`.
 - `work/agent`: `contents:read`; контейнер не получает GitHub-токен.
-- `work/notify`: только dispatch `core/publish`.
+- `work/notify`: dispatch `core/publish` + kick `core/dispatch` + `harness-event` в `fah-connection`.
 - `core/publish`: единственный write/merge.
 - Branch protection: PR + `harness/verify` + `external/verify` + родной CI + squash,
   direct push запрещён. Внешний проверяющий живёт в отдельном `fah-verify`.
