@@ -63,7 +63,7 @@
 | `harness:failed` | пайплайн остановлен, **ничего не смерджено**; вернуть: `/harness retry` или добавить `harness:task` — явный retry снимает `failed` |
 | `harness:blocked` | либо 2 ошибки подряд в задаче, либо стоп-гард stagnation (`STAGNATION_LIMIT=2`, `bb4bde8`, см. §6); лейблом task не обходится — нужен разбор и снятие лейбла / `core / resume` |
 | `harness:give-up` | агент явно «сдался» по нетранзиентной причине (причина обязательна в issue, см. §6 «Safe exit»); слот освобождён, PR не мержится, retry без снятия лейбла запрещён |
-| `harness:backlog` | идея/находка, не в работе; автоматически продвигается в task по 1/день/проект |
+| `harness:backlog` | идея/находка, не в работе; автоматически продвигается в task — одна старейшая issue за прогон (кап 1/день на очередь; 1/день/проект — критерий аудита новых task-ишью) |
 | `harness:done` | закрыта после merge; финальный «## Harness: готово»: Сделано / Проверено / Осталось |
 | `harness:dry-run` | эта issue всегда получает PR без merge; оператор или A/B-процесс маркирует issue |
 | `harness:needs-approval` | fallback kernel PR: авто-контур недоступен, нужен ручной approve |
@@ -198,7 +198,7 @@ Actions → Variables** (если ниже не сказано иное).
 | `HARNESS_DRY_RUN=true` | dry-run только для A/B issue (маркер `<!-- ab-pair:` в body); обычная задача при переменной=true идёт LIVE (merge) — батч не ломает обычный PR (#66: dry-run per-issue `1adfd71` снял конфликт — publish resume, runs success 11:36, PR#7 на merge) | вручную `false`; `core / resume` тоже сбрасывает эту переменную |
 | `HARNESS_DRY_RUN_ALL=true` | глобальный dry-run для всех issue; это режим phase 0. `core / resume` **не** сбрасывает эту переменную | вручную `false` сразу после проверки phase 0 |
 | лейбл `harness:dry-run` | всегда dry-run для конкретной issue, независимо от repo variables | снять лейбл и повторить publish при осознанном решении о merge |
-| `HARNESS_META_EDIT_PAUSE=true` | **Задаётся не в fah-core**, а в `fah-manage-settings`; merger дополнительно читает её в `fah-work`. Значение `true` в любом месте запрещает `manage / harness-edit-merge` слить PR мета-редактора | снять `true` во всех заданных местах. Не задана = не на паузе; ошибка чтения или значение кроме `true`/`false` = merge запрещён (fail-closed) |
+| `HARNESS_META_EDIT_PAUSE=true` | **Задаётся не в fah-core**, а в `fah-manage-settings`; merger читает её только там (`harness-edit-merge`, `kernel-merge`), `fah-work` её не читает. Значение `true` запрещает `manage / harness-edit-merge` слить PR мета-редактора | снять `true` во всех заданных местах. Не задана = не на паузе; ошибка чтения или значение кроме `true`/`false` = merge запрещён (fail-closed) |
 | `WATCHDOG_MINUTES` (число) | резервный watchdog (hard limit): если `harness:active` завис и notify потерян, после N минут снимаются active/task/continue и ставится `harness:failed` (`core/scripts/dispatch.py`). С `7283d41` — только резерв: основной сброс зависшего active делает idle-watchdog по heartbeat, см. `HARNESS_ACTIVE_IDLE_MINUTES` ниже | default **450**; обычно менять не нужно. Удаление переменной возвращает default в `core/.github/workflows/dispatch.yml` |
 | `HARNESS_ACTIVE_IDLE_MINUTES` (число) | idle-watchdog (`7283d41`): у `harness:active` нет свежего heartbeat в progress-комментарии (`heartbeat_at`) дольше N минут → снимаются active/task/continue, ставится `harness:failed`, слот освобождается. Вернуть issue после сброса — `/harness retry` (или лейбл `harness:task`) | default **90** (запас на длинные модельные вызовы, выбросы до 90 мин по CV108); некорректное или неположительное значение → default. Оговорка: health heartbeat может освежать метку и маскировать зомби-агента — настоящий `last_activity` из run_chain в работе |
 | `HARNESS_PROBE_BUDGET` (число) | максимум probe-прогонов (`playbook`/`retrieved`) на пакет A/B; сейчас заведено **50** (2026-12-06). `fah-shell/scripts/probe_budget.py`: превышение = exit 1, новые пробы не запускать | это гейт отчёта, **сам dispatch он не останавливает**. Нет переменной и `--budget`, нет доступа или значение не число = exit 2 (fail-closed) |
@@ -222,17 +222,17 @@ state-комментарии.
 ### Harness²: ревьюер и merger мета-правок
 
 До живого прогона мета-редактора нужны три настройки. Всё fail-closed: без них
-merge не пройдёт, а не пройдёт «тихо». **Обновление 2026-12-08:** секреты
-`REVIEW_API_KEY` и `REVIEWER_APP_ID` заводить не нужно — workflow имеют
-fallback на org secrets: `REVIEW_API_KEY` ← `NVIDIA_API_KEY` (org secret,
-selected: fah-work + fah-verify), `REVIEWER_APP_ID` ← `APP_ID`
-(основной бот, org secret). Отдельные секреты при необходимости
-перекрывают fallback.
+merge не пройдёт, а не пройдёт «тихо». **Обновление 2026-12-23:**
+`REVIEWER_APP_ID` обязателен (fallback на `APP_ID` запрещён, merger и
+ревьюер падают fail-closed без него; нужна также `vars.EXPECTED_REVIEWER_APP_ID`).
+Ключ ревьюера выбирает `nvidia_key.py` по `review.key_chain`
+(`VERIFY_NVIDIA_API_KEY`, затем чётные `NVIDIA_API_KEY_2..16`);
+`REVIEW_API_KEY` — только явный override.
 
 1. **`NVIDIA_API_KEY` как org secret (selected: fah-work + fah-verify +
    fah-core)** —
    ключ модели независимого ревьюера (`verify / meta-review`; модель по
-   умолчанию `moonshotai/kimi-k3.1-pro`, override — переменная `REVIEW_MODEL`).
+   умолчанию `nvidia/nemotron-3.5-super-vl-120b-a12b`, override — переменная `REVIEW_MODEL`).
    Тот же org secret нужен и **fah-core** — для LLM-triage target/лейблов в
    `core / dispatch` (env добавлен в workflow, коммит `4a1765a`): если secret
    выбран как «selected repositories», `fah-core` обязан быть в списке.
@@ -379,7 +379,7 @@ dry-run, каждая пара — одна задача, два issue с мар
 | `max_pairs` | максимум пар за один запуск (`--max-pairs`) |
 | `dry_run` | `HARNESS_DRY_RUN=true` на время батча; merge запрещён для A/B issue пары, обычные задачи остаются live; `--no-dry-run` выключает; по умолчанию включён |
 | `create_issues=true` | для `new_pairs`: ищет `<!-- ab-pair:pairN -->`, переиспользует/переоткрывает issue, не ставит `harness:task`, не дублирует; несовместимо с `pairs` override |
-| `max_new_pairs` (`--max-new-pairs N`) | потолок числа пар, **создаваемых** через `create_issues=true` за один запуск (`580e2fe`, 2026-12-12); без него создаются все `new_pairs` манифеста. Инцидент 12-12: create-issues создал сразу все pair17–53, лишние закрыты (62 + 12 issue) |
+| `max_new_pairs` (поле манифеста / `--max-new-pairs N`, НЕ input workflow) | потолок числа пар, **создаваемых** через `create_issues=true` за один запуск (`580e2fe`, 2026-12-12); без него создаются все `new_pairs` манифеста. Инцидент 12-12: create-issues создал сразу все pair17–53, лишние закрыты (62 + 12 issue) |
 | `slot_wait_seconds` | сколько ждать свободный слот при `harness:active` (0 = сразу `slot_busy`). Ожидание идёт **отдельным шагом workflow до выдачи App-токена** (`ab_batch.py --wait-only` на `GITHUB_TOKEN`, `issues: read`; exit 0 = свободен, 3 = занят) — TTL App-токена (1 ч) на ожидание не тратится; `> 2700` (45 мин) → warning в логе и `report.warnings` |
 | `confirm=run-ab` | обязательный флаг подтверждения запуска |
 
