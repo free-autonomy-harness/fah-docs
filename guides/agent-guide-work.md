@@ -17,7 +17,8 @@ Docker, отдаёт патч артефактом. Переименование
 Fallback сохраняет накопленные правки и передаёт следующей модели ограниченный
 redacted handoff (`harness-state`, список файлов, хвост лога). Общий бюджет
 цепочки `HARNESS_CHAIN_BUDGET_SECONDS` workflow считает как лимит job минус
-20 минут запаса: при штатных 360 минутах это 20400 с (340 мин). Сумма
+20 минут запаса: при штатных 360 минутах это 20400 с (340 мин); в
+`task-runner.yml` default `HARNESS_CHAIN_BUDGET_SECONDS=19800` (запас 30 мин). Сумма
 маршрутов 3300×3 + 2400 = 12300 с (205 мин) плюс preflight по 300 с на маршрут;
 цепочка останавливается МЯГКО на бюджете, чтобы шаг Upload harness output
 успел отдать артефакт.
@@ -125,7 +126,7 @@ Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SEC
 
 ## Диагностика и секреты
 
-- NVIDIA-маршруты используют `NVIDIA_API_KEY`, mistral-маршрут — `MISTRAL_API_KEY_1` (`key_env` в `model_chain.json`).
+- NVIDIA-маршрут использует `NVIDIA_API_KEY`, subq-маршрут — `SUBQ_API_KEY` (`key_env` в `model_chain.json`).
   Ключ только в env-file своего маршрута (`0600`), удаляется после вызова.
 - `NVIDIA_API_KEY_1..N` + `HARNESS_KEY_SLOTS=N` — параллельные слоты
   (`slot = issue % N`). 1 ключ = 1 слот.
