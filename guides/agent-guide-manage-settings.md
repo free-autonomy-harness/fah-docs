@@ -23,6 +23,8 @@ GitHub `fah-manage-settings` (декларативная настройка ор
 | `.github/workflows/repo-new.yml` | `manage / repo-new`: только `workflow_dispatch` |
 | `.github/workflows/spec-merge.yml` | `manage / spec-merge`: только `workflow_dispatch` |
 | `.github/workflows/harness-edit-merge.yml` | `manage / harness-edit-merge`: только `workflow_dispatch` |
+| `.github/workflows/manual-dev-merge.yml` | `manage / manual-dev-merge`: доверенный merge каналов из `manual-dev-channels.yml` (`workflow_dispatch` с `channel_id`) |
+| `.github/workflows/merge-train.yml` | `manage / merge-train`: очередь после `manual-dev-merge` (`workflow_run`) + ручной запуск |
 | `tests/` | юнит-тесты без сети |
 
 ## Роли
