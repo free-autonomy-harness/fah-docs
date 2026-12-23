@@ -178,9 +178,11 @@ origin консоли → 204, пустой `POST` → 400, чужой origin �
 
 ## freellmapi (opt-in `llm: freellmapi`)
 
-Публичный HTTPS endpoint (не localhost — агенты на GitHub runners): VPS/Fly.io/Render
-или Cloudflare Tunnel на `localhost:3001`. Поддержка `HERMES_BASE_URL` + маркер
-реализована в CV173 (core `e9b2291`, work `6631c28`).
+При пустом/loopback `HARNESS_FREELLMAPI_BASE_URL` роутер поднимается внутри job
+агента (docker), и шаг роутера отдаёт base URL/unified key; внешний HTTPS endpoint
+(VPS/Fly.io/Render или Cloudflare Tunnel на `localhost:3001`) нужен только внешним
+потребителям. Пустой `HERMES_BASE_URL` при `llm: freellmapi` — fail-closed.
+Поддержка `HERMES_BASE_URL` + маркер реализована в CV173 (core `e9b2291`, work `6631c28`).
 
 ## Dispatch: самопробуждение без cron #78
 

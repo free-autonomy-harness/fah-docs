@@ -11,7 +11,7 @@
 - Статусы: `OK` (реализовано и покрыто), `PARTIAL` (есть нюанс), `LOST` (было,
   сломано), `PLANNED`.
 
-Проверено: 2026-12-15 (независимый аудит, GitHub API + curl). Дополнено 2026-12-20 (O, инкрементальная сверка по merged PR: CV187–CV191). Код: `fah-core`, `fah-work`, `fah-console`, `fah-shell`, `fah-docs`, `oauth-worker-tool`, `fain`, `fah-connection`, `fah-chronicle`, `fah-verify`, `fah-manage-settings` (переименования и принцип резолва имён — CV156/CV186).
+Проверено: 2026-12-15 (независимый аудит, GitHub API + curl). Дополнено 2026-12-20 (O, инкрементальная сверка по merged PR: CV187–CV191). Код: `fah-core`, `fah-work`, `fah-console`, `fah-shell`, `fah-docs`, `dev-oauth`, `fain`, `fah-connection`, `fah-chronicle`, `fah-verify`, `fah-manage-settings` (переименования и принцип резолва имён — CV156/CV186).
 
 **Исторические идентификаторы.** Записи и журнал ниже сохраняют имена и пути,
 которые были актуальны в момент соответствующего события. Поэтому старые
