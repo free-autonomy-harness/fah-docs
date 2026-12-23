@@ -9,12 +9,10 @@ Docker, отдаёт патч артефактом. Переименование
 ## Модели и цепочка (`model_chain.json`)
 
 Единый список для основного агента и субагентов (live `scripts/model_chain.json`,
-2026-12-22), с таймаутом каждого маршрута:
+2026-12-23), с таймаутом каждого маршрута:
 
-1. `minimaxai/minimax-m3.1-flash` — MiniMax M3.1 Flash (`timeout_seconds: 3300`)
-2. `thinkingmachines/inkling-2-small` — Inkling 2 Small (3300)
-3. `mistralai/mistral-large-4` (provider `mistral`) — Mistral Large 4 (2400)
-4. `z-ai/glm-5.3-flash` — GLM 5.3 Flash (3300)
+1. `subq-savant-1.4-direct` — SubQ Savant 1.4 (`subq`, `SUBQ_API_KEY`, `timeout_seconds: 600`)
+2. `nemotron-super-vl-nvidia` — Nemotron 3.5 Super VL 120B A12B (`nvidia`, `NVIDIA_API_KEY`, 3300)
 
 Fallback сохраняет накопленные правки и передаёт следующей модели ограниченный
 redacted handoff (`harness-state`, список файлов, хвост лога). Общий бюджет
