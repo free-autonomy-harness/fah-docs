@@ -9,12 +9,10 @@ Docker, отдаёт патч артефактом. Переименование
 ## Модели и цепочка (`model_chain.json`)
 
 Единый список для основного агента и субагентов (live `scripts/model_chain.json`,
-2026-12-22), с таймаутом каждого маршрута:
+2026-12-23), с таймаутом каждого маршрута:
 
-1. `minimaxai/minimax-m3.1-flash` — MiniMax M3.1 Flash (`timeout_seconds: 3300`)
-2. `thinkingmachines/inkling-2-small` — Inkling 2 Small (3300)
-3. `mistralai/mistral-large-4` (provider `mistral`) — Mistral Large 4 (2400)
-4. `z-ai/glm-5.3-flash` — GLM 5.3 Flash (3300)
+1. `subq-savant-1.4-direct` — SubQ Savant 1.4 (`subq`, `SUBQ_API_KEY`, `timeout_seconds: 600`)
+2. `nemotron-super-vl-nvidia` — Nemotron 3.5 Super VL 120B A12B (`nvidia`, `NVIDIA_API_KEY`, 3300)
 
 Fallback сохраняет накопленные правки и передаёт следующей модели ограниченный
 redacted handoff (`harness-state`, список файлов, хвост лога). Общий бюджет
@@ -32,9 +30,10 @@ Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SEC
 зависшим. Некорректное значение переменной (не число или отрицательное)
 игнорируется с warning'ом в пользу дефолта.
 
-- `scripts/preflight_once.py` — короткий `2+2` preflight NVIDIA перед каждым
-  маршрутом; лимит 300 с (`PREFLIGHT_TIMEOUT_SECONDS`), при неудаче маршрут
-  пропускается без основного вызова.
+- `scripts/preflight_once.py` — короткий `2+2` preflight перед каждым маршрутом:
+  NVIDIA по умолчанию, иначе endpoint провайдера (subq/прямые) или
+  `HERMES_BASE_URL`; лимит 300 с (`PREFLIGHT_TIMEOUT_SECONDS`), при неудаче
+  маршрут пропускается без основного вызова.
 - `scripts/run_chain.py` — цепочка маршрутов, handoff между ними.
 - `scripts/make_patch.sh` — патч из workspace без `.git`.
 - `scripts/smoke_model.py` — smoke одного маршрута (`--preflight`, `--deep`).
@@ -62,14 +61,15 @@ Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SEC
 
 - `scripts/structured_memory.py` — read-only retrieval из versioned snapshot
   `memory/published.json` (записи нет, online learning нет). Schema +
-  quarantine + forbidden-pattern checks, лексический/BM25 поиск, максимум 3
-  урока, ограниченный token budget, namespace target+task+language.
+  forbidden-pattern checks, лексический top-k (без BM25), максимум 3
+  урока, ограниченный token budget, namespace target+task+language;
+  карантин невалидных уроков ведёт публикатор `extract_lesson.py`.
 - Обычная очередь — **shadow**: snapshot читается, выборка пишется в
   `memory.json`, но prompt остаётся byte-identical baseline.
 - `HARNESS_MEMORY_ENABLED=true` — только после живого A/B-решения.
 - `memory/playbook.md` — статические правила для экспериментального режима;
   `HARNESS_MEMORY_PLAYBOOK=true` добавляет секцию правил в prompt.
-- `work / agent` принимает `memory_mode=baseline|shadow|playbook|retrieved`.
+- `work / agent` принимает `memory_mode=baseline|shadow|playbook|retrieved|full`.
   Обычная очередь — `shadow` (prompt без изменений).
 
 ## P5.5: английский промпт, русский ответ

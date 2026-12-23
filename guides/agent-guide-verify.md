@@ -174,16 +174,16 @@ NVIDIA-очередь.
 
 1. `fah.config.yml` объявляет `providers.nvidia.secret:
    VERIFY_NVIDIA_API_KEY`, `queue: service`, `limit: 1`.
-2. Шаг workflow «Resolve Q2 NVIDIA key» передаёт `scripts/nvidia_key.py`
-   только явный allowlist NVIDIA-имён и repo-алиас:
-   `python3 scripts/nvidia_key.py --queue service --discriminator "$PR_NUMBER"`.
+2. Шаг workflow «Select reviewer key (declarative chain)» передаёт
+   `scripts/nvidia_key.py` декларативную цепочку review:
+   `python scripts/nvidia_key.py --chain review --config fah.config.yml --discriminator "$PR_NUMBER"`.
 3. Selector: явный алиас `VERIFY_NVIDIA_API_KEY` приоритетен, если задан;
    иначе динамическая ротация чётных `NVIDIA_API_KEY_2/4/6…` (стабильно по
    `PR_NUMBER`: `index = discriminator % len(candidates)`).
 4. Fallback Q2 → Q1 запрещён: service-очередь никогда не берёт
    `NVIDIA_API_KEY` или нечётный ключ; нет подходящего ключа — явная ошибка.
-5. Наружу отдаётся только ИМЯ ключа; значение кладётся в masked
-   `GITHUB_ENV` (`REVIEW_API_KEY`) и не печатается. Полный дамп секретов в
+5. Наружу отдаётся только ИМЯ ключа (`GITHUB_OUTPUT`); значение берётся в шаге
+   Review PR через `secrets[<имя>]` и не печатается. Полный дамп секретов в
    env запрещён; selector читает bounded allowlist имён.
 
 Диапазон `1..16` — allowlist ИМЁН, а не ёмкость: добавление
