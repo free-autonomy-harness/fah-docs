@@ -11,8 +11,7 @@ Docker, отдаёт патч артефактом. Переименование
 Единый список для основного агента и субагентов (live `scripts/model_chain.json`,
 2026-12-23), с таймаутом каждого маршрута:
 
-1. `subq-savant-1.4-direct` — SubQ Savant 1.4 (`subq`, `SUBQ_API_KEY`, `timeout_seconds: 600`)
-2. `nemotron-super-vl-nvidia` — Nemotron 3.5 Super VL 120B A12B (`nvidia`, `NVIDIA_API_KEY`, 3300)
+1. `nemotron-super-vl-nvidia` — Nemotron 3.5 Super VL 120B A12B (`nvidia`, `NVIDIA_API_KEY`, 3300)
 
 Fallback сохраняет накопленные правки и передаёт следующей модели ограниченный
 redacted handoff (`harness-state`, список файлов, хвост лога). Общий бюджет
@@ -32,7 +31,7 @@ Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SEC
 игнорируется с warning'ом в пользу дефолта.
 
 - `scripts/preflight_once.py` — короткий `2+2` preflight перед каждым маршрутом:
-  NVIDIA по умолчанию, иначе endpoint провайдера (subq/прямые) или
+  NVIDIA по умолчанию, иначе endpoint провайдера (прямые) или
   `HERMES_BASE_URL`; лимит 300 с (`PREFLIGHT_TIMEOUT_SECONDS`), при неудаче
   маршрут пропускается без основного вызова.
 - `scripts/run_chain.py` — цепочка маршрутов, handoff между ними.
@@ -126,7 +125,7 @@ Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SEC
 
 ## Диагностика и секреты
 
-- NVIDIA-маршрут использует `NVIDIA_API_KEY`, subq-маршрут — `SUBQ_API_KEY` (`key_env` в `model_chain.json`).
+- NVIDIA-маршрут использует `NVIDIA_API_KEY` (`key_env` в `model_chain.json`).
   Ключ только в env-file своего маршрута (`0600`), удаляется после вызова.
 - `NVIDIA_API_KEY_1..N` + `HARNESS_KEY_SLOTS=N` — параллельные слоты
   (`slot = issue % N`). 1 ключ = 1 слот.

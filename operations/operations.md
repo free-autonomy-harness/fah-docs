@@ -212,8 +212,8 @@ GH_TOKEN=... python scripts/notify.py \
 - Лейбл `harness:dry-run` всегда включает dry-run для конкретной issue.
 - `FORCE_MERGE` осознанно обходит любой dry-run для выбранного publish.
 - `WATCHDOG_MINUTES` — repo variable core, override резервного watchdog. Default
-  450 минут: chain по снимку 2026-12-23 — 600 с + 3300 с = 65 мин,
-  preflight 2×300 секунд — ещё 10, плюс запас на setup/verify/publish (расчёт и
+  450 минут: chain по снимку 2026-12-23 — 3300 с = 55 мин,
+  preflight 300 секунд — ещё 5, плюс запас на setup/verify/publish (расчёт и
   состав маршрутов — [`architecture.md`](../architecture/architecture.md),
   «Модели и watchdog», и `work/scripts/model_chain.json`).
   При hard stop GitHub-hosted
