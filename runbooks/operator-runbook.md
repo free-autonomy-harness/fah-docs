@@ -568,7 +568,8 @@ issue** (комментарий «почему это нетранзиентно
 агент выносит их в `next` как внешние пункты для оператора/test-user; пустой diff +
 зелёный verify — не повод для нового прогона (запрет повторных верификаций без
 изменений кода); «число продолжений не ограничено» заменено на реальный лимит
-`HARNESS_MAX_CONTINUES_PER_ISSUE` (repo variable `fah-work`, default **30**) —
+`HARNESS_MAX_CONTINUES_PER_ISSUE` (env, default **30**; читается в core и work,
+repo variable никуда не прокинута) —
 при приближении к лимиту агент обязан эскалировать с внятным `next`.
 
 **Если очередь молчит, не ждите cron.** В `core/.github/workflows/dispatch.yml`
@@ -883,8 +884,9 @@ parts, тот же effective лимит).
   иначе `NVIDIA_API_KEY`.
 - **Egress-allowlist** (`egress-allowlist.sh`): дополнительно разрешён только
   `host:port` из `HERMES_BASE_URL`.
-- **Subagent-монитор** (`run_agent.sh`): при `HERMES_BASE_URL` не стартует
-  (он ходит в NVIDIA напрямую и с локальным роутером несовместим).
+- **Subagent-монитор** (`run_agent.sh`): при `HERMES_BASE_URL` стартует через
+  тот же роутер (`--base-url`, ключ `FREELLMAPI_KEY`; override
+  `HERMES_SUBAGENT_BASE_URL`).
 - **Цепочка по умолчанию** `scripts/model_chain.freellmapi.json`: одна запись
   `freellmapi-auto`, `provider: freellmapi`, `model: "auto"` (роутер сам
   выбирает модель), `key_env: FREELLMAPI_KEY`. Model id брать из
@@ -895,15 +897,16 @@ parts, тот же effective лимит).
 
 | Где | Имя | Значение |
 |---|---|---|
-| repo variable | `HARNESS_FREELLMAPI_BASE_URL` | публичный HTTPS URL роутера с `/v1` (напр. `https://<host>/v1`); default `http://localhost:3001/v1` — с GitHub Actions runner не сработает |
+| repo variable | `HARNESS_FREELLMAPI_BASE_URL` | URL внешнего роутера с `/v1` (напр. `https://<host>/v1`); при пустом/loopback значении workflow сам поднимает FreeLLMAPI в Docker на runner'е и берёт URL шага роутера |
 | repo secret | `FREELLMAPI_KEY` | unified key роутера; любая непустая строка подойдёт, если роутер без auth |
 | repo variable (опционально) | `HARNESS_FREELLMAPI_CHAIN_FILE` | путь к своей цепочке; default `scripts/model_chain.freellmapi.json` |
 
 ### Шаги владельца (pilot)
 
-**Важно: агенты работают на GitHub Actions runners, поэтому `localhost`/`127.0.0.1`
-на машине владельца им НЕ доступен.** Роутер должен быть на публичном HTTPS
-endpoint'е. Варианты:
+**Важно: при пустом/loopback `HARNESS_FREELLMAPI_BASE_URL` workflow сам
+поднимает роутер в Docker на runner'е** (`HERMES_BASE_URL` берётся из output
+шага роутера). Публичный HTTPS endpoint нужен только для внешнего роутера.
+Варианты:
 - **VPS / Fly.io / Render** — поднять Docker там, получить публичный HTTPS URL;
 - **Cloudflare Tunnel** на своей машине — `cloudflared tunnel` → публичный
   `https://<...>.trycloudflare.com` (или свой hostname) → проброс на
@@ -911,9 +914,9 @@ endpoint'е. Варианты:
 
 1. Установка: `curl -fsSL https://freellmapi.co/install.sh | bash`
    (нужен Node 20+; роутер слушает 127.0.0.1:3001 на хосте).
-2. Публичный доступ: VPS (указать `HOST_BIND=0.0.0.0` + reverse proxy HTTPS)
-   или Cloudflare Tunnel на `localhost:3001`. GitHub-hosted runners требуют
-   именно **публичный HTTPS** — приватный/localhost адрес не подойдёт.
+2. Внешний доступ (только если нужен внешний роутер): VPS
+   (`HOST_BIND=0.0.0.0` + reverse proxy HTTPS) или Cloudflare Tunnel на
+   `localhost:3001`.
 3. Dashboard `http://localhost:3001` (или публичный URL) → добавить upstream
    ключи провайдеров (README: доступны «whichever providers you've added keys
    for»). **Порог входа: минимум один независимый не-NVIDIA ключ** (Groq /
