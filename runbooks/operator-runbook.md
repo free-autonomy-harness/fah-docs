@@ -178,7 +178,7 @@ issue → triage `create_repo` (CV174) → доверенный `manage / repo-n
 **не** чиним это ручным visibility-патчем (`PATCH /repos {"private": false}`):
 удаляем репо доверенным `manage / repo-new mode=delete` и пересоздаём штатной
 цепочкой (живой факт #166: мусорный `oauth-worker` удалён именно так;
-канонический репо — `oauth-worker-tool`).
+канонический репо — `dev-oauth`, переименован из `oauth-worker-tool` (301 подтверждён 2026-12-22); target-манифест остался `targets/oauth-worker-tool.yml`).
 Инварианты: никаких ручных правок в target-репо, `core/targets/*.yml`,
 target-лейблов и variables — только issue + штатный цикл; ручной `repo-new`
 только когда автоматический путь объективно невозможен и это объяснено
@@ -684,12 +684,15 @@ deploy-шаги воркера (§8.3) и UVA-7 (§8.4, инвентарь ни�
 
 ### 8.3 `exchangeUrl` и serverless OAuth — воркер `oauth-worker-tool` (#166)
 
+> 2026-12-22: GitHub-репо переименовано `oauth-worker-tool` → `dev-oauth` (live 301).
+> Cloudflare-worker и его URL не переименовывались; target-манифест в fah-core — `targets/oauth-worker-tool.yml`.
+
 - Текущая реализация требует `exchangeUrl` (адрес exchange-прокси): без
   него callback падает с `config_missing`, вход не завершается.
 - **Решение принято 2026-12-12 (`fah-core#166`), репо создан**: канонический
-  target-репо — **`oauth-worker-tool`**
-  (`free-autonomy-harness/oauth-worker-tool`, без префикса
-  `fah-`/`harness-`; target-манифест `targets/oauth-worker-tool.yml` в
+  target-репо — **`dev-oauth`** (бывш. `oauth-worker-tool`)
+  (`free-autonomy-harness/dev-oauth`, `dev-` = репо только для разработки;
+  target-манифест `targets/oauth-worker-tool.yml` в
   `fah-core`) — Cloudflare Worker для server-side обмена code→token.
   **Client Secret лежит только в воркере** (секрет воркера), во
   фронтенде/Pages/репо — по-прежнему запрещено (`no-client-secrets` в
@@ -990,7 +993,7 @@ endpoint'е. Варианты:
 > Сверено 2026-12-19 с источниками: OWNER_MEMO (сводка решений владельца),
 > LAWS L5/L9, MAIN_PLAN §P1/P2, POLICY_CLEANUP, диагностика kiwi,
 > OAuth live-smoke, HARNESS_YML §11, PROXY_V1 §15, VECTOR_MEMORY §9, плюс
-> доки fah-docs/fah-core/fah-manage-settings/oauth-worker-tool и workflow'ы,
+> доки fah-docs/fah-core/fah-manage-settings/dev-oauth и workflow'ы,
 > которым нужны App/org/secret-права. Живое состояние побеждает любой пункт
 > ниже.
 >
