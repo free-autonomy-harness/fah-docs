@@ -76,9 +76,8 @@ gh secret set APP_PRIVATE_KEY < key.pem --repo OWNER/fah-verify
 
 Secrets:
 
-- `NVIDIA_API_KEY` — ключ NVIDIA-маршрута `nemotron-super-vl-nvidia` из
-  `work/scripts/model_chain.json` (timeout 3300 с); маршрут
-  `subq-savant-1.4-direct` идёт через `SUBQ_API_KEY` (600 с).
+- `NVIDIA_API_KEY` — ключ маршрута `nemotron-super-vl-nvidia` из
+  `work/scripts/model_chain.json` (timeout 3300 с).
 
 Variables (опционально):
 
