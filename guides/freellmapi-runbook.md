@@ -148,8 +148,8 @@ NVIDIA-ключам, роутер дополнительного слота не
    разрешает ровно `host:port` из base URL (плюс DNS), preflight идёт на
    `POST <base>/chat/completions` с ключом `FREELLMAPI_KEY` (иначе
    `NVIDIA_API_KEY`).
-6. Subagent-монитор при заданном `HERMES_BASE_URL` не стартует (он ходит в
-   NVIDIA напрямую) — это ожидаемо.
+6. Subagent-монитор стартует и в freellmapi-режиме: base URL из
+   `HERMES_SUBAGENT_BASE_URL`/`HERMES_BASE_URL`, ключ `FREELLMAPI_KEY`.
 7. A/B: `ab_batch.py --llm freellmapi`; workflow-input `llm` в
    `core / ab-batch` есть, также можно задать полем `llm` у пары в
    манифесте.
@@ -208,8 +208,8 @@ NVIDIA-ключам, роутер дополнительного слота не
   `HERMES_BASE_URL`; редиректы и CDN на другие хосты будут отброшены.
 - **Дополнительного parallel slot нет**: `HARNESS_KEY_SLOTS` +
   `NVIDIA_API_KEY_1..N` считаются по NVIDIA-ключам; роутер — один маршрут.
-- **Subagent-монитор выключен** при `HERMES_BASE_URL`; субагенты ходят в
-  NVIDIA напрямую и с роутером не совместимы.
+- **Subagent-монитор** в freellmapi-режиме работает через роутер
+  (`HERMES_SUBAGENT_BASE_URL`/`HERMES_BASE_URL`, ключ `FREELLMAPI_KEY`).
 - **Failover только внутри роутера**: в цепочке харнеса один маршрут
   `freellmapi-auto`; переключение между upstream-провайдерами делает
   FreeLLMAPI, а не `run_chain.py`.

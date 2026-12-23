@@ -8,21 +8,19 @@ Docker, отдаёт патч артефактом. Переименование
 
 ## Модели и цепочка (`model_chain.json`)
 
-Единый список для основного агента и субагентов, с таймаутом каждого маршрута
-`timeout_seconds: 3300`:
+Единый список для основного агента и субагентов (live `scripts/model_chain.json`,
+2026-12-22), с таймаутом каждого маршрута:
 
-1. `moonshotai/kimi-k3.1-pro` — Kimi K3.1 Pro
-2. `z-ai/glm-5.3-flash` — GLM 5.3 Flash
-3. `minimaxai/minimax-m3.1-flash` — MiniMax M3.1 Flash
-4. `thinkingmachines/inkling-2-small` — Inkling 2 Small
-5. `mistralai/mistral-large-4-1t-a52b` — Mistral Large 4
-6. `nvidia/nemotron-3.5-super-vl-120b-a12b` — Nemotron Super VL 120B A12B
+1. `minimaxai/minimax-m3.1-flash` — MiniMax M3.1 Flash (`timeout_seconds: 3300`)
+2. `thinkingmachines/inkling-2-small` — Inkling 2 Small (3300)
+3. `mistralai/mistral-large-4` (provider `mistral`) — Mistral Large 4 (2400)
+4. `z-ai/glm-5.3-flash` — GLM 5.3 Flash (3300)
 
 Fallback сохраняет накопленные правки и передаёт следующей модели ограниченный
 redacted handoff (`harness-state`, список файлов, хвост лога). Общий бюджет
 цепочки `HARNESS_CHAIN_BUDGET_SECONDS` workflow считает как лимит job минус
 20 минут запаса: при штатных 360 минутах это 20400 с (340 мин). Сумма
-маршрутов 6 × 3300 с = 19800 с (330 мин) плюс шесть preflight по 300 с;
+маршрутов 3300×3 + 2400 = 12300 с (205 мин) плюс preflight по 300 с на маршрут;
 цепочка останавливается МЯГКО на бюджете, чтобы шаг Upload harness output
 успел отдать артефакт.
 
@@ -127,7 +125,7 @@ Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SEC
 
 ## Диагностика и секреты
 
-- Все маршруты используют `NVIDIA_API_KEY` (`key_env` в `model_chain.json`).
+- NVIDIA-маршруты используют `NVIDIA_API_KEY`, mistral-маршрут — `MISTRAL_API_KEY_1` (`key_env` в `model_chain.json`).
   Ключ только в env-file своего маршрута (`0600`), удаляется после вызова.
 - `NVIDIA_API_KEY_1..N` + `HARNESS_KEY_SLOTS=N` — параллельные слоты
   (`slot = issue % N`). 1 ключ = 1 слот.
