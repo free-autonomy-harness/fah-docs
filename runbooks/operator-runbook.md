@@ -23,6 +23,9 @@
 
 ### Дневник `fah-core#15`
 
+> ⚠ Issue закрыт 2026-12-18, но остаётся дневником: `core / daily` продолжает в него
+> писать (`diary_issue` default 15), открытой замены нет.
+
 Первое место, где смотреть «что вообще происходит». Его заполняет `core / daily`
 (cron 06:00 UTC; задержка GitHub на 1–2 часа здесь — норма, не инцидент):
 
@@ -288,7 +291,7 @@ fail-closed шаги ревьюера и merger'а.
 
 ### Influencer
 
-Leaf-проект `influencer` (репо `free-autonomy-harness/influencer`) — Telegram
+Leaf-проект `influencer` (репо `free-autonomy-harness/influencer-fah`; старое имя редиректит) — Telegram
 FAH-инфлюенсер: 3 поста/день плюс ответы на replies в канале. Это отдельный
 пользовательский проект, **не** `fah-connection` и **не** fain. Репо создано
 через `manage / repo-new` 2026-12-11 (issue харнеса #84);
@@ -554,8 +557,9 @@ issue** (комментарий «почему это нетранзиентно
   потеря сети остаются обычным `harness:failed` и возвращаются штатным
   `/harness retry`.
 
-Механизм реализован в #298 (`slice200-giveup`) и до его merge неактивен:
-описанное выше — будущее поведение, не текущее.
+Механизм give-up в main: части 1/2 и 2/2 смержены (#269/#270, 2026-12-19);
+#298 закрыт без merge. В main есть `give-up.yml`, `scripts/give_up.py`,
+`/harness give-up` в dispatch и safe-exit тесты.
 
 **Anti-loop в промпте агента** (`cd7fa68`, work, 2026-12-12 — сторона work дедлока
 #65, фикс подтверждён: PR#6 смержен, issue #65 done 2026-12-12; сторона core —
@@ -828,8 +832,9 @@ Builds secrets (инвентарь ниже). Ранее уже
 ## 10. Пилот freellmapi — failover между LLM-провайдерами (opt-in, `llm: freellmapi`)
 
 Статус: **готово к pilot** (код смержен 2026-12-12, CV173: core `e9b2291`,
-work `6631c28`; тесты work 462/462 OK). Живой прогон ещё не проводился —
-осталось поднять роутер на публичном HTTPS, запускать по шагам ниже.
+work `6631c28`; тесты work 462/462 OK). Smoke роутера был (fah-core#303 закрыт);
+end-to-end chat не доказан (fah-core#323) — поднять роутер на публичном HTTPS и
+запускать по шагам ниже.
 
 **Зачем.** Боль харнеса — NVIDIA NIM отвечает 429/503, агенты зависают на
 модельном вызове (дальше их снимает idle-watchdog, §6). [freellmapi](https://github.com/tashfeenahmed/freellmapi)
@@ -1068,7 +1073,7 @@ UI-щелчок), где это настраивается, кто это дел
 | 27 | Лейбл `allow-deps` (`harness:needs-labels`) | лейбл в issue → повторный publish с тем же `run_id` | владелец | прохождение guard на правках зависимостей | сделано | Уже авто по телу задачи (CV141): явное намерение оператора в теле выдаёт allow-deps само. Путь не нужен; остаточный ручной случай — только когда тело задачи не просило правки deps |
 | 27a | Лейбл `allow-tests` (`harness:needs-labels`) | лейбл в issue → повторный publish с тем же `run_id` | владелец | прохождение guard на правках тестов | автоматизируемо | Анти-чит вето: агент не должен ослаблять тесты сам. Путь: `auto_labels` target-манифеста — кандидат «Авто-approve allow-tests» по явным правилам манифеста, не «разрешить всё» |
 | 28 | Блок нового репо в `fah-manage-settings/settings.yml` (protection + `pages`) | PR в fah-manage-settings вручную | владелец | protection и Pages нового target | API-невозможно | Не по API, а по политике: репо иммунно для агента. Манифест `core/targets/<alias>.yml` уже регистрируется сам (`core / target-register`); `apply_pages` новый репо не покрывает |
-| 29 | Закрытие superseded PR/issues | UI GitHub / `gh pr close`; список ведёт владелец, live API побеждает | владелец | освобождение зон merge и чистый реестр | API-невозможно | 2026-12-19 live API: open fah-shell#22, fah-verify#26, fah-manage-settings#107/#120 и др.; смержены/закрыты core#255/#269/#270/#297/#301, manage#1; полный список в `BACKLOG_CONSOLIDATED.md` §5. `LAWS`: закрывает только владелец |
+| 29 | Закрытие superseded PR/issues | UI GitHub / `gh pr close`; список ведёт владелец, live API побеждает | владелец | освобождение зон merge и чистый реестр | API-невозможно | 2026-12-22 live API: из прежнего списка открытых больше нет: fah-shell#22, fah-verify#26 и fah-manage-settings#120 merged, fah-manage-settings#107 закрыт без merge; core#269/#270 и manage#1 merged. Полный список в `BACKLOG_CONSOLIDATED.md` §5. `LAWS`: закрывает только владелец |
 | 30 | Чистка дублей issue, PR-сирот и веток | UI GitHub | владелец | чистый реестр | API-невозможно | 2026-12-17: fah-core#92–#99 (дубли), 8 PR-сирот fain, 69 веток за merged PR. `LAWS`: действие владельца |
 | 31 | Секреты target-проектов (fain/influencer Telegram и модельные ключи) и бот-админ канала | repo Settings → Secrets; Telegram → добавить бота админом | владелец | публикацию ленты/ответов target-проектов | API-невозможно | fain обязательных не имеет; influencer-секреты не заведены (2026-12-08). Детали — §3 |
 | 32 | PROXY `fah-proxy` (PR0–PR5): отдельный GitHub App (Variables read, Secrets read/write, metadata read), установка, App ID, private key → Cloudflare; `OWNER_USER_ID`, `GITHUB_ORG`, `ALLOWED_ORIGIN`, allowlist, visibility, selected repo ids; Worker + Durable Object namespace, `wrangler deploy`, секреты `GITHUB_APP_PRIVATE_KEY`, `DEPLOYMENT_SALT`; live smoke | PROXY_V1 §15 (8 пунктов) | владелец | прокси secrets/variables для консоли и снятие owner-only с переменных | API-невозможно | Ждёт «go» владельца на PR0→PR5 и issue в `fah-proxy` (PROXY_V1 §18); открытые вопросы — allowlist и `SECRET_VISIBILITY` |
@@ -1301,11 +1306,10 @@ UI-щелчок), где это настраивается, кто это дел
    задаче) ещё не прогонялись вживую — живого `work / test-user` с вердиктом
    `done` после правок не было. Это не ручной шаг владельца, но повод не
    считать цикл SPEC полностью закрытым.
-9. **Строка CV110 в реестре устарела по статусу.** В `CAPABILITIES.md` CV110
-   всё ещё `PARTIAL — код+тесты, до живого approve/reject`, хотя CV122 и
-   журнал фиксируют живой approve (run `48052174129` → `48067435843` → merge)
-   и живой reject (PR `fah-work#3`, merge отклонён). Реестр append-only:
-   правильный ход — новая строка, а не переписывание CV110.
+9. **CV110 в реестре.** Табличная строка CV110 остаётся `PARTIAL` (append-only),
+   но живой approve/reject зафиксирован отдельной записью реестра 2026-12-08
+   (`CV110 → OK`, run `48052174129` → `48067435843` → merge; reject —
+   PR `fah-work#3`). Переписывать табличную строку нельзя; вопрос закрыт.
 10. ~~**Текст runbook §3 «Harness²» местами сбит.**~~ **Исправлено 2026-12-10:**
     восстановлено предложение о значении `HARNESS_OPERATOR` в §3.
 11. **`core / app-check` нигде не упомянут в доках.** Это единственный
