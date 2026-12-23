@@ -34,9 +34,9 @@ Settings -> Developer settings -> GitHub Apps -> New GitHub App.
     `meta-review`; живой факт 2026-12-08: с read токен ревьюера не создавался)
   - Actions: Read and write
   - Secrets: Read and write
-  - Variables: Read and write (отдельное право `actions_variables`; именно оно
-    даёт доступ к `HARNESS_PAUSED`, `HARNESS_DRY_RUN`,
-    `HARNESS_DRY_RUN_ALL`, `HARNESS_FAILURES`)
+  - Variables: Read and write (репозиторное право Variables; `actions_variables` —
+    org-level и для переменных репо не нужно; именно Variables даёт доступ к
+    `HARNESS_PAUSED`, `HARNESS_DRY_RUN`, `HARNESS_DRY_RUN_ALL`, `HARNESS_FAILURES`)
   - Workflows: Read and write (нужно для kernel PR, меняющих `.github/workflows`)
   - Metadata: Read-only
 - Install App на все репозитории организации (2026-12-08 — App установлен на
@@ -76,9 +76,9 @@ gh secret set APP_PRIVATE_KEY < key.pem --repo OWNER/fah-verify
 
 Secrets:
 
-- `NVIDIA_API_KEY` — один ключ для всех шести маршрутов NVIDIA из
-  `work/scripts/model_chain.json` (Kimi, GLM, MiniMax, Inkling, Mistral,
-  Nemotron).
+- `NVIDIA_API_KEY` — ключ NVIDIA-маршрута `nemotron-super-vl-nvidia` из
+  `work/scripts/model_chain.json` (timeout 3300 с); маршрут
+  `subq-savant-1.4-direct` идёт через `SUBQ_API_KEY` (600 с).
 
 Variables (опционально):
 
@@ -86,8 +86,9 @@ Variables (опционально):
   `nousresearch/hermes-agent@sha256:ef0650d523ee1b5ab32c779acabc446d9936869a9932591553688a62bcf0c42f`.
 - `HERMES_SMOKE_TIMEOUT_SECONDS` — таймаут быстрого preflight в `check-models`
   (по умолчанию 300 сек). Не влияет на рабочие таймауты маршрутов.
-- `HERMES_DISABLED_ROUTES` — создаётся автоматически гейтом `check-models`
-  (упавшие маршруты, которые `work / agent` пропустит в этом прогоне).
+- `HERMES_DISABLED_ROUTES` — гейт `check-models` выставляет в `none` при зелёном
+  smoke (preflight маршруты не отключает); при неполном/упавшем smoke переменная
+  не меняется; вручную используется для pin модели в A/B.
 - `HARNESS_CORE_REPO` — `OWNER/fah-core` (для `work/notify`).
 - `HARNESS_WORK_REPO` — `OWNER/fah-work` (для `core/dispatch`).
 
@@ -149,7 +150,10 @@ GH_TOKEN=<token> python scripts/bootstrap_labels.py --repo OWNER/fah-core
   - `external/verify` (commit status от `fah-verify`);
   - для `fah-core` ещё `test` — это **имя job** в `.github/workflows/ci.yml`,
     а не имя workflow `ci`.
-- «Require branches to be up to date» можно не включать: harness не делает update-branch.
+- «Require branches to be up to date» можно не включать: для target-PR update-branch
+  не делается; в `fah-core` trusted merger может один раз обновить ветку
+  (`PUT /pulls/{n}/update-branch`) при конфликте (kernel-merge, meta-edit merge,
+  spec-merge).
 - Allow squash merging; merge commit и rebase можно выключить.
 - Restrict direct pushes (включить branch protection / ruleset).
 - Не требовать approvals от владельца: kernel PR по умолчанию проходит
