@@ -56,7 +56,7 @@
      api_calls, duration, turn_exit_reason), а не из хвоста stderr с обрывком prompt;
    - память: рабочая очередь — shadow (snapshot читается только в `memory.json`,
      prompt byte-identical baseline). Для явного A/B `work/agent` принимает
-     `memory_mode=baseline|playbook|retrieved`: playbook добавляет статические
+     `memory_mode=baseline|playbook|retrieved|full`: playbook добавляет статические
      правила из `memory/playbook.md`, retrieved — lessons из snapshot;
    - `node_modules/`, `dist/`, `build/`, `coverage/` исключаются при сборке патча;
    - патч прогоняет verify-команды манифеста до того, как маршрут считается успешным;
@@ -147,14 +147,12 @@
 Актуальные ID и порядок chain находятся в `work/scripts/model_chain.json`. Для
 расчёта core watchdog используются маршруты chain v2 из этого файла (решение
 владельца 2026-12-07 — по убыванию способностей в кодинге); снимок live
-`fah-work` main на 2026-12-22 — четыре маршрута:
+`fah-work` main на 2026-12-23 — два маршрута:
 
 | Маршрут | Model call timeout |
 |---|---:|
-| MiniMax M3.1 Flash | 3300 с |
-| Inkling 2 Small | 3300 с |
-| Mistral Large 4 | 2400 с |
-| GLM 5.3 Flash | 3300 с |
+| SubQ Savant 1.4 (`subq`) | 600 с |
+| Nemotron 3.5 Super VL 120B A12B (`nvidia`) | 3300 с |
 
 Перед каждым основным вызовом выполняется отдельный `2+2` preflight с жёстким
 лимитом 300 секунд; failed/empty/timeout пропускает модель без запуска Hermes.
@@ -163,9 +161,9 @@
 читают тот же `model_chain.json` и идут в том же порядке fallback, но используют
 таймаут конкретного subagent-запроса, а не многочасовой main timeout.
 
-Сумма model calls по снимку 2026-12-22 — **205 минут** (3 × 3300 с + 2400 с =
-12300 с); четыре preflight по 300 секунд добавляют до 20 минут, итого
-**225 минут до setup/verify**. Общий мягкий бюджет
+Сумма model calls по снимку 2026-12-23 — **65 минут** (600 с + 3300 с =
+3900 с); два preflight по 300 секунд добавляют до 10 минут, итого
+**75 минут до setup/verify**. Общий мягкий бюджет
 цепочки workflow считает сам: `(лимит job − 20 минут запаса) × 60`, при штатных
 360 минутах это `HARNESS_CHAIN_BUDGET_SECONDS=20400` (340 мин); в `run_chain.py`
 default 0 (значение не хардкодится), без переменной бюджет выключен. Бюджет
@@ -202,7 +200,7 @@ State-комментарий `<!-- harness-state v1 -->` по-прежнему �
   `meta.json`, `memory.json` и `usage*.json` — тот же формат, что у
   `fah-shell/scripts/ab_report.py` (скрипт живёт в `fah-shell`, не в core).
 - `python3 fah-shell/scripts/probe_budget.py --artifacts DIR [--budget N]` считает пробы
-  (режим из `derive_mode` ∈ {playbook, retrieved}), суммирует стоимость из
+  (режим из `derive_mode` ∈ {playbook, retrieved, full}), суммирует стоимость из
   `usage*.json` (`scripts/usage.aggregate`) и печатает строку
   «проб: N, стоимость: $X, бюджет: Y, остаток: Z».
 - Бюджет — максимум проб на пакет (не на issue): `--budget N` или repo
@@ -242,8 +240,8 @@ repo variable `HARNESS_WORK_REPO`; вход — `lesson_id`, `component` и ли
 |---|---|---:|---|
 | system prompt + subagent protocol | `work/scripts/prompt.md` | да | `core / harness-edit`, PR-only |
 | rules/playbook | `work/memory/playbook.md` | да | `core / harness-edit`, PR-only |
-| memory snapshot | `work/memory/published.json` | нет | только `core / lessons` publish |
-| experience index | `work/memory/EXPERIENCE.md` | нет | только `core / lessons` publish |
+| memory snapshot | `work/memory/published.json` | нет | только `fah-shell / memory-publish` |
+| experience index | `work/memory/EXPERIENCE.md` | нет | только `fah-shell / memory-publish` |
 | model chain | `work/scripts/model_chain.json` | нет | только оператор |
 | guard/publish/targets/workflows | `core/guard/**`, `core/publish/**`, `core/targets/**`, `core/.github/**` | нет | вне досягаемости редактора |
 

@@ -66,8 +66,9 @@ issue. Summary меняет только `body`; `issues:edited` не запус
   дайджест в дневник (`fah-core#15`), затем проектный отчёт P2.9 отдельным
   комментарием только при изменении содержимого, обновление карточек проектов
   P4.7 (см. ниже), dispatch тестирующего юзера по живым проектам, продвижение
-  одного `harness:backlog` → `harness:task`
-  (кап 1/день/проект). GitHub в этом org будит cron с задержкой 1–2 ч — это
+  одного `harness:backlog` → `harness:task` за прогон (кап 1/день на очередь;
+  1/день/проект — критерий аудита новых task-ишью). GitHub в этом org будит
+  cron с задержкой 1–2 ч — это
   норма, не инцидент.
 - Проверить `harness:blocked` и `HARNESS_PAUSED`.
 - Посмотреть `core / selftest` и `work / check-models`.
@@ -143,7 +144,7 @@ Umbrella-ишью проекта (`founding_issue` из `targets/<alias>.yml`) �
 | `core / state` | аварийно обновить state/план issue (обычный конвейер пишет state сам) |
 | `core / selftest` | тесты, config check, guard dry-run |
 | `core / scaffold` | доверенная доставка Pages workflow в target (на пустом репо без `package.json` fail-closed) |
-| `work / agent` | ручной прогон агента; `memory_mode=baseline|shadow|playbook|retrieved` для A/B (P1.3) |
+| `work / agent` | ручной прогон агента; `memory_mode=baseline|shadow|playbook|retrieved|full` для A/B (P1.3) |
 | `work / check-models` | preflight (5-минутный API preflight) или `full` (полный smoke маршрута через Hermes-образ, проверяет вызов, транскрипт и откат на legacy); можно выбрать один маршрут |
 | `work / test-user` | ручное ревью живого проекта тест-юзером (`live_url`, `issue`, `spec_repo`, `target_alias`, `diary_issue`) |
 | `work / cost-report` | пересчитать и приклеить usage существующего прогона в state-комментарий |
@@ -211,8 +212,8 @@ GH_TOKEN=... python scripts/notify.py \
 - Лейбл `harness:dry-run` всегда включает dry-run для конкретной issue.
 - `FORCE_MERGE` осознанно обходит любой dry-run для выбранного publish.
 - `WATCHDOG_MINUTES` — repo variable core, override резервного watchdog. Default
-  450 минут: chain v2 по снимку 2026-12-22 — 3300 с × 3 + 2400 с = 205 мин,
-  preflight 4×300 секунд — ещё 20, плюс запас на setup/verify/publish (расчёт и
+  450 минут: chain по снимку 2026-12-23 — 600 с + 3300 с = 65 мин,
+  preflight 2×300 секунд — ещё 10, плюс запас на setup/verify/publish (расчёт и
   состав маршрутов — [`architecture.md`](../architecture/architecture.md),
   «Модели и watchdog», и `work/scripts/model_chain.json`).
   При hard stop GitHub-hosted
