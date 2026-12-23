@@ -26,11 +26,9 @@
 
 Проверено по коду `origin/main` на 2026-12-15.
 
-> **Про `hello-export`.** На `main` шины модуля `hello-export` ещё нет: он
-> появится после merge PR `fah-connection#3` (сейчас в ветке
-> `feat/hello-export-e2e`). Всё, что в гайде помечено «целевое» или
-> «после PR#3», на `main` не работает. Реальные примеры для `main` даны на
-> модулях `console` и `telegram`; `hello-export` остаётся целевым эталоном.
+> **Про `hello-export`.** Модуль уже вендорен на `main` шины и включён в
+> реестр (`modules/hello-export/module.yml`); PR `fah-connection#3` смержен
+> 2026-12-16. Упоминания ветки `feat/hello-export-e2e` в гайде исторические.
 
 ### Уже работает
 
@@ -42,13 +40,14 @@
   затем чтение сохранённого события обратно и только потом dispatch.
   Сломанный реестр или падение модуля не откатывают append.
 - **Изоляция падений модулей** (`fah_connection/modules.py`,
-  `tests/test_modules.py`, `tests/test_bus.py`): исключение или `SystemExit`
+  `tests/test_modules_isolation.py`, `tests/test_bus.py`): исключение или `SystemExit`
   одного модуля даёт статус `error`, остальные модули продолжают работу.
   Недоступный health-check → `unhealthy`, отсутствие секрета →
   `missing-secrets`, `enabled: false` → `disabled`.
-- **Инлайн-реестр и шаблон манифеста** (`modules.json`, `module.yml`,
-  `fah_connection/manifest.py`): валидация записи, health-check,
-  диспетчеризация в процессе шины.
+- **Реестр и шаблон манифеста** (`modules.json`, `module.yml`,
+  `fah_connection/manifest.py`): канонический реестр
+  `{version, modules[{name, repo, manifest, enabled}]}`, строгая валидация
+  `module.yml`, health-check и диспетчеризация через subprocess.
 - **Канонический строгий валидатор** в ядре
   (`scripts/module_manifest.py`, `scripts/module_manifest.schema.json`,
   `tests/test_module_manifest.py`): fail-closed проверка `module.yml` и
@@ -74,16 +73,16 @@
   `EVENT_BUS_REPO` = `KEY_VAULT_REPO` = `fah-core` (`src/config.ts`), и
   console читает `data/` из ядра (которого на `main` ядра сейчас нет), а не
   единый store организации в `fah-connection`.
-- **Sandbox / subprocess-исполнение.** На `main` модуль импортируется в
-  процесс шины: нет таймаута, нет изоляции окружения. Целевое решение
-  владельца (2026-12-14) — отдельный процесс с таймаутом и только
-  собственными `required_secrets` модуля.
-- **Единый формат реестра.** Канон ядра — записи
-  `{name, repo, manifest, enabled}` с отдельным `module.yml`; рантайм шины
-  сейчас читает инлайн-записи с восемью полями. Это два разных формата.
-- **`id`/`run_id` от продюсеров.** Store принимает их и дедуплицирует, но
-  текущий продюсер `core / daily` шлёт только `{type, title, detail, url}`.
-  Без идентификатора событие нельзя дедуплицировать.
+- ~~**Sandbox / subprocess-исполнение.**~~ Реализовано:
+  `fah_connection/executor.py` запускает entrypoint и healthcheck отдельным
+  subprocess (таймауты 30 s / 5 s) с минимумом env и только собственными
+  `required_secrets` модуля.
+- ~~**Единый формат реестра.**~~ Сведено: шина читает канонический реестр
+  `{version, modules[{name, repo, manifest, enabled}]}` и валидирует
+  `module.yml` контрактом ядра (`fah_connection/manifest.py`).
+- **`id`/`run_id` от продюсеров.** Store принимает их, а без них выводит
+  канонический `id` из содержимого, так что дедуп работает и без
+  идентификатора; продюсер `core / daily` шлёт только `{type, title, detail, url}`.
 
 ### Решения владельца (2026-12-14), на которые ориентируется гайд
 
@@ -102,9 +101,8 @@
 для редакторов). Верхний уровень YAML — строго mapping с разрешёнными
 ключами.
 
-Пример ниже — целевой: каталог `modules/hello-export/` появится после merge
-PR `fah-connection#3`; на `main` такого модуля нет. Сам манифест описан в
-канонической форме ядра.
+Пример ниже живой: `modules/hello-export/module.yml` уже на `main` шины
+(вендорен на фиксированном SHA). Сам манифест описан в канонической форме ядра.
 
 ```yaml
 name: hello-export
@@ -158,15 +156,13 @@ python3 -m scripts.module_manifest /path/to/hello-export/module.yml
 Валидатор ничего не запускает и никуда не ходит по сети. Это только контракт
 формы; исполнение и sandbox — зона шины.
 
-### Расхождение с текущим рантаймом шины
+### Шина читает тот же канон
 
-`fah_connection/modules.py` на `main` шины проверяет инлайн-запись реестра по
-другим правилам: ровно восемь обязательных полей; `entrypoint` и
-`healthcheck` — `package.module:function`; `name` — `^[a-z][a-z0-9-]*$`;
-`healthcheck` — вызываемая функция. Пока шина не перешла на канон, один и
-тот же модуль может требовать двух разных объявлений: канонического
-(`module.yml`) и рантаймного (запись в `modules.json`). Это часть «ещё не
-готово», а не ваш дефект.
+`fah_connection/modules.py` на `main` шины читает канонический реестр
+`{version, modules[{name, repo, manifest, enabled}]}` и загружает каждый
+`module.yml` строгим контрактом ядра (`fah_connection/manifest.py`).
+Отдельного «рантаймного» формата больше нет: одно объявление — `module.yml`
+плюс запись реестра.
 
 ## 3. Registry-запись
 
@@ -200,9 +196,9 @@ python3 -m scripts.module_manifest /path/to/hello-export/module.yml
   валидатор резолвит `manifest` от каталога реестра и `entrypoint` от
   каталога манифеста. Поэтому пока нет загрузчика `repo@sha`, код модуля
   должен быть вендорен в `fah-connection` рядом с манифестом. На `main`
-  вендоренных модулей с манифестом нет: реестр состоит из инлайн-записей
-  `console` и `telegram`. Эталон `hello-export` с каталогом
-  `modules/hello-export/` появится после merge PR `fah-connection#3`.
+  реестр уже канонический: все 6 модулей (`console`, `telegram`,
+  `hello-export`, `webhook-notify`, `telegram-digest`, `github-issue-sync`)
+  вендорены в самом `fah-connection` со своими `module.yml`.
 
 Проверка реестра:
 
@@ -210,31 +206,12 @@ python3 -m scripts.module_manifest /path/to/hello-export/module.yml
 python3 -m scripts.module_manifest /path/to/modules.json
 ```
 
-### Текущий инлайн-формат шины
+### Формат шины
 
-`fah-connection/modules.json` на `main` выглядит иначе:
-
-```json
-{
-  "version": 1,
-  "modules": [
-    {
-      "name": "console",
-      "kind": "ui",
-      "entrypoint": "fah_connection.console:consume",
-      "subscribe": ["*"],
-      "publish": [],
-      "required_secrets": [],
-      "healthcheck": "fah_connection.console:healthcheck",
-      "enabled": true
-    }
-  ]
-}
-```
-
-Здесь `entrypoint` и `healthcheck` указывают на импортируемые функции, а не
-на файлы. Этот формат читает текущий `ModuleRegistry.load()`; канонический
-формат ядра он пока не понимает.
+`fah-connection/modules.json` на `main` уже в каноническом виде:
+`{version: 1, modules: [{name, repo, manifest, enabled}, ...]}` — записи
+ссылаются на `module.yml`, а не на импортируемые функции. Поведение модуля
+(entrypoint, healthcheck, события, секреты) описывает только `module.yml`.
 
 ### Что читает console
 
@@ -251,7 +228,7 @@ GitHub, `readme`/`entrypoint` — в blob-ссылки. Это read-модель
 строки, которую пишет `fah_connection/event_store.py`:
 
 ```json
-{"type":"publish_dispatched","title":"[fain] #43","detail":"success via minimax","url":"https://example.com/run/43","received_at":"2026-01-02T03:04:05.000Z","source":"publish","id":"publish-43","run_id":"run-43"}
+{"schema":"fah-event/v1","type":"publish_dispatched","title":"[fain] #43","detail":"success via minimax","url":"https://example.com/run/43","received_at":"2026-01-02T03:04:05.000Z","source":"publish","id":"publish-43","run_id":43}
 ```
 
 | Поле | Обяз. | Правило |
@@ -262,23 +239,19 @@ GitHub, `readme`/`entrypoint` — в blob-ссылки. Это read-модель
 | `url` | нет | строка, по умолчанию `""` |
 | `received_at` | нет | ставит store: ISO-8601 UTC с миллисекундами и `Z`; из payload не берётся |
 | `source` | нет | строка, по умолчанию `repository_dispatch` |
-| `id` | нет | строка или целое → строка; главный идентификатор |
-| `run_id` | нет | строка или целое → строка; fallback-идентификатор |
+| `id` | нет | строка или целое → строка; главный идентификатор; при отсутствии `id`/`run_id` выводится канонический id |
+| `run_id` | нет | положительное целое (number или decimal string); fallback-идентификатор |
 
 Всё остальное из payload отбрасывается: лишние поля в store не попадают.
-Но значения разрешённых полей (`type`, `title`, `detail`, `url`, `source`)
-`normalize_event` на текущем `main` не редактирует: если продюсер положил
-секрет в текст события, он окажется в store. Редакция секретов (по известным
-значениям и query-параметрам URL) появится в PR `fah-connection#3`; до этого
-не кладите секреты в поля события. Событие без `id`/`run_id` сохраняется, но
-не может быть дедуплицировано.
+Store пишет `schema: "fah-event/v1"`, редактирует значения разрешённых полей
+(известные значения секретов модулей, query-параметры URL вида `?token=` и
+`Bearer ...`) и выводит канонический `id`: явный `id` → `run:<run_id>:<type>`
+→ sha256 содержимого. Поэтому событие дедуплицируется и без `id`/`run_id` от
+продюсера; `run_id` принимается только положительным целым.
 
-Отдельно: producer-side `fah-core/scripts/event_store.py` добавляет поле
-`schema: "fah-event/v1"`, вырезает секреты по значению и query-параметру и
-выводит `id` из `run_id` или хэша содержимого. `run_id` опционален: если он
-передан, требуется только цифровая форма, иначе `id` считается от хэша. Единого
-store пока два кода; решение владельца — один store организации в
-`fah-connection`.
+Producer-side `fah-core/scripts/event_store.py` делает то же самое (schema,
+redaction, вывод `id` из `run_id` или хэша содержимого). Кода по-прежнему два;
+решение владельца — один store организации в `fah-connection`.
 
 ### Идемпотентность
 
@@ -395,16 +368,13 @@ healthcheck:
 - healthcheck быстрый, без побочных эффектов и без обязательной сети;
 - `enabled: false` = `disabled`, healthcheck не вызывается.
 
-Что делает текущий рантайм шины на `main`: healthcheck задаётся как
-`package.module:function`, вызывается **в процессе шины**, получает полное
-окружение шины (включая секреты) и **не ограничен таймаутом**; `false` или
-исключение = `unhealthy`, модуль пропускается. Изоляция healthcheck в
-subprocess с таймаутом и только собственными переменными модуля — целевое
-поведение (решение владельца 2026-12-14), на `main` оно не реализовано.
+Что делает рантайм шины на `main`: healthcheck из `module.yml` запускается
+отдельным subprocess (`cwd` каталога модуля) с таймаутом 5 s (entrypoint —
+30 s), env = базовые переменные + только собственные `required_secrets`
+модуля; `false`, исключение или таймаут = `unhealthy` (статус `timeout`),
+модуль пропускается.
 
-Текущий рантайм шины вместо форм ядра ждёт `package.module:function`,
-возвращающую не-`False`. Держите healthcheck маленьким и совместимым с обеими
-формами, пока контракты не сведены.
+Держите healthcheck маленьким и совместимым с формами из раздела 2.
 
 ## 7. Подключение через PR в `fah-connection`
 
@@ -434,9 +404,9 @@ subprocess с таймаутом и только собственными пер
    выключенным и не мешает шине.
 8. **Откат** — `enabled: false`; append и другие модули не затрагиваются.
 
-Текущий рантайм до перехода на канон дополнительно требует инлайн-запись в
-`modules.json` (восемь полей, `entrypoint: package.module:function`) и
-импортируемость кода из окружения шины. Это временное состояние.
+Шина читает тот же канонический реестр, что и ядро: инлайн-формата с
+восемью полями больше нет. Код модуля должен быть вендорен в checkout шины
+(загрузчика `repo@sha` пока нет).
 
 ## 8. Локальное тестирование
 
@@ -459,7 +429,8 @@ EVENT_JSON='{"type":"daily_digest","title":"local smoke","id":"local-1"}' \
 - `FAH_EVENT_STORE` — путь к JSONL event-store (иначе `data/events.jsonl`
   в репо шины).
 - `FAH_MODULES` — путь к реестру модулей (иначе `modules.json` в корне
-  шины). На `main` в нём `console` и `telegram`.
+  шины). На `main` в нём 6 вендоренных модулей (`console`, `telegram`,
+  `hello-export`, `webhook-notify`, `telegram-digest`, `github-issue-sync`).
 - `EVENT_JSON` — сырое событие; `fah_connection.bus` нормализует его,
   пишет в store и раздаёт подписчикам.
 
@@ -490,11 +461,10 @@ python3 -m fah_connection.modules --registry "$FAH_MODULES" --health
 python3 -m fah_connection.console --store "$FAH_EVENT_STORE"
 ```
 
-### Целевой пример: `hello-export` (после PR#3)
+### Пример: `hello-export`
 
-`hello-export` появится после merge PR `fah-connection#3` (сейчас в ветке
-`feat/hello-export-e2e`). На `main` следующий запуск не работает: модуля и
-его `FAH_HELLO_EXPORT_OUT` ещё нет.
+`hello-export` уже вендорен на `main` шины. Модуль объявляет
+`FAH_HELLO_EXPORT_OUT` в `required_secrets`.
 
 ```bash
 export FAH_HELLO_EXPORT_OUT=/tmp/fah/hello-export.jsonl
@@ -508,7 +478,7 @@ EVENT_JSON='{"type":"daily_digest","title":"local smoke","id":"local-1"}' \
   объявляет в своём `required_secrets`. Для своего модуля используйте свои
   имена.
 
-Ожидаемый вывод (целевой, после PR#3; на `main` не проверялся):
+Ожидаемый вывод:
 
 ```text
 event-store: appended
@@ -526,8 +496,8 @@ EVENT_JSON='{"type":"daily_digest","title":"no secret","id":"local-2"}' \
 
 Проверьте также: падающий модуль даёт `error`, следующий модуль получает
 событие; битый JSONL в store не превращается в валидные события; пустой
-`EVENT_JSON` ничего не делает; код возврата `bus` равен 0 даже при `error`
-модуля — статусы смотрите в выводе, а не в exit code.
+`EVENT_JSON` ничего не делает; код возврата `bus` равен 1 при
+`error`/`timeout`/`unhealthy`/`invalid`, иначе 0.
 
 ## 9. Чек-лист ИИ-агента
 
@@ -605,16 +575,16 @@ subprocess-режиме упирается в таймаут. Правильно
 Шина (`fah-connection`, ветка `main`):
 
 - `README.md` — контракт события, store и реестра;
-- `module.yml` — шаблон манифеста leaf-модуля (`hello-export`) в
-  рантайм-формате шины (`entrypoint`/`healthcheck` как
-  `package.module:function`; канон ядра — раздел 2);
-- `modules.json` — текущий инлайн-реестр (`console`, `telegram`);
-- `fah_connection/event_store.py` — нормализация и идемпотентный append;
+- `module.yml` + `modules/hello-export/module.yml` — шаблон и эталон
+  манифеста leaf-модуля (канон ядра — раздел 2);
+- `modules.json` — канонический реестр вендоренных модулей;
+- `fah_connection/event_store.py` — нормализация, redaction и идемпотентный append;
+- `fah_connection/executor.py` — subprocess-исполнение с таймаутами;
 - `fah_connection/bus.py` — store-first dispatch;
 - `fah_connection/modules.py` — реестр, health-check, изоляция;
-- `fah_connection/manifest.py` — плоский парсер `module.yml`;
+- `fah_connection/manifest.py` — строгий парсер `module.yml`;
 - `fah_connection/console.py` — consumer для UI;
-- `tests/test_event_store.py`, `tests/test_bus.py`, `tests/test_modules.py`;
+- `tests/test_event_store.py`, `tests/test_bus.py`, `tests/test_modules_isolation.py`, `tests/test_registry.py`;
 - `.github/workflows/telegram.yml` — пример `repository_dispatch`-входа.
 
 Хост (`fah-console`, ветка `main`):
