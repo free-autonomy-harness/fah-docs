@@ -266,7 +266,20 @@ merge не пройдёт, а не пройдёт «тихо». **Обновле
    `manage / harness-edit-merge` разрешает ручной запуск только этому логину;
    не задана или не совпала — красный шаг без merge.
 
-- **Параллельные слоты ключей** — функционал уже есть (CV136): variable `HARNESS_KEY_SLOTS=N` в core/work + секреты `NVIDIA_API_KEY_1..N`, слот = `issue % N` (0 → N); по умолчанию 1 — без дополнительных нумерованных ключей параллелизма нет.
+- **Параллельные слоты ключей** — функционал уже есть (CV136; ёмкость по
+  T107 — fah-work#144, merged 2026-12-26): слот — serialization-группа, а
+  не выбор ключа. Variable `HARNESS_KEY_SLOTS=N` в core/work + секреты
+  `NVIDIA_API_KEY_1..N` задают только concurrency-контракт: две задачи не
+  ходят в одной группе (`core/scripts/dispatch.py:key_slot` — токен
+  `issue % N`, 0 → N). Ключ для issue-пути выбирает Q1-селектор —
+  `work/scripts/key_slots.py select-queue` — по живым секретам и
+  `fah.config.yml`. Ёмкость очереди считает
+  `core/scripts/dispatch.py:dispatch_slot_capacity`: NVIDIA — 1 параллельный
+  прогон на живой ключ (объявленный `limit` > 1 лишних слотов не даёт —
+  concurrency-группа work по key_slot), SubQ — по лимиту на ключ (5 задач).
+  Лимиты объявляются в `fah.config.yml` `providers.<p>.limit`, env-override
+  — `HARNESS_KEY_LIMIT_<PROVIDER>`. Деградационный коридор прежний: живых
+  ключей нет → `HARNESS_KEY_SLOTS` (по умолчанию 1).
 
 Плюс **права Admin App**: `Pull requests: write` + `Checks: read`. Они записаны
 в `fah-manage-settings/bootstrap/app-manifest.yml`, выдаются только в UI GitHub
@@ -1114,9 +1127,17 @@ UI-щелчок), где это настраивается, кто это дел
 - [x] **сделано** — dispatch поднимается сам: cron `*/15` плюс события issue
   `labeled`/`closed` и `issue_comment` (`core/.github/workflows/dispatch.yml`);
   закрытие активной задачи освобождает слот сразу, ждать cron не нужно.
-- [x] **сделано** — слоты ключей: `HARNESS_KEY_SLOTS` (CV136) — dispatch сам считает
-  свободные слоты (`issue % N`) и не пускает две задачи в одну
-  concurrency-группу (`core/scripts/dispatch.py:key_slot`).
+- [x] **сделано** — слоты ключей (CV136; выбор ключа по T107 — fah-work#144,
+  merged 2026-12-26): dispatch сам считает ёмкость очереди
+  (`core/scripts/dispatch.py:dispatch_slot_capacity` — по декларативным
+  лимитам `providers.<p>.limit` / `HARNESS_KEY_LIMIT_<PROVIDER>` живых
+  ключей; NVIDIA — 1 параллельный прогон на ключ, SubQ — лимит на ключ
+  (5 задач); живых ключей нет → коридор `HARNESS_KEY_SLOTS`) и не пускает
+  две задачи в одну concurrency-группу
+  (`core/scripts/dispatch.py:key_slot` — serialization-токен `issue % N`).
+  Сам ключ для issue-пути выбирает Q1-селектор —
+  `work/scripts/key_slots.py select-queue --queue issue` (слот ключа в
+  `agent.yml` — compat-вход для serialization, выбор ключа не он).
 - [x] **сделано** — лейблы разрешений: `allow-deps` выдаётся сам по телу задачи,
   если та явно упоминает dependency-файлы (CV141,
   `core/scripts/common.py:auto_grant_labels`); на легитимных правках
