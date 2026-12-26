@@ -144,10 +144,13 @@ FSM: `task` → `active` → (publish/done) или `failed` → `blocked` (2 о�
   target, `node_modules`/`dist`/build и т.п.), клиентские секреты в добавленных
   строках, лимиты (300 файлов / 2 МБ патча / 20k строк / 1 МБ файл),
   `allow-tests`/`allow-deps` для тестов/зависимостей, `allow-assets` для ассетов.
-- Kernel-пути core (`guard/`, `publish/`, `verify/`, `.github/`, `targets/`,
-  `scripts/common.py`) → `requires_approval`. Ручной merge не норма: авто-merge
-  заменён контуром независимого AI-review (`verify / meta-review`) + trusted
-  merge (`manage / kernel-merge`).
+- Kernel-пути core → `requires_approval`. Источник истины — `kernel_paths` в
+  `targets/core.yml`; на 2026-12-26: `guard/`, `publish/`, `verify/`, `.github/`,
+  `targets/`, `scripts/common.py`, `scripts/dispatch.py`, `scripts/notify.py`,
+  `scripts/resume.py`, `scripts/usage.py`, `scripts/bootstrap_labels.py`,
+  `scripts/check_config.py`, `scripts/verify_pr.py`. Ручной merge не норма:
+  авто-merge заменён контуром независимого AI-review (`verify / meta-review`) +
+  trusted merge (`manage / kernel-merge`).
 - Imмунные пути: `manage-settings/` и `verify/` — агент не может трогать.
 - Серверный OAuth и event-store в target **ещё в работе** (не готовы).
 - Gemini заменён на одну `NVIDIA_API_KEY` (CV148).
