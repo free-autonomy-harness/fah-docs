@@ -30,7 +30,7 @@ GitHub `fah-manage-settings` (декларативная настройка ор
 | `.github/workflows/config-sync.yml` | `manage / config-sync`: разнос канонической identity-карты (A-39) из `fah.config.yml` в остальные репо (push в `fah.config.yml` + ручной `dry_run=true`) |
 | `scripts/merge_train.py` | планировщик `manage / merge-train` (полосы, `HARNESS_MERGER_LANE_CONCURRENCY`, retries, auto-channel proposals) |
 | `scripts/auto_channel.py` | `extract` / `apply` / `apply-all` / `lifecycle` policy-драфтов auto-channel |
-| `scripts/channel_gen.py` | генератор/аудитор manual-dev каналов: `scan`, `check`, `add`, `self`, `cleanup` (по умолчанию dry-run, `--write` применяет) |
+| `scripts/channel_gen.py` | генератор/аудитор manual-dev каналов: `scan`, `check`, `add`, `cleanup`, `self` (по умолчанию dry-run, `--write` применяет) |
 | `scripts/channel_cleanup.py` | cleanup каналов (policy-PR, без merge/dispatch) |
 | `scripts/config_sync.py` | `apply-all` / `check-all` identity-карты + `REPO_ANCHOR`-пины |
 | `scripts/decision_model.py`, `scripts/snap_priority.py`, `scripts/review_stream_dispatch.py`, `scripts/fah_config.py` | decision-слой (NVIDIA Nemotron), Snap-приоритет merge-train (`HARNESS_SNAP_DECISIONS` kill switch), выбор потока meta-review по lease, identity-лоадер `canonical_repo()` |

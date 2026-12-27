@@ -13,8 +13,10 @@ Docker, отдаёт патч артефактом. Переименование
 
 1. `nemotron-super-vl-nvidia` — Nemotron 3.5 Super VL 120B A12B (`nvidia`, `NVIDIA_API_KEY`, 3300)
 
-Fallback сохраняет накопленные правки и передаёт следующей модели ограниченный
-redacted handoff (`harness-state`, список файлов, хвост лога). Общий бюджет
+При нескольких маршрутах fallback сохраняет накопленные правки и передаёт
+следующему маршруту ограниченный redacted handoff (`harness-state`, список
+файлов, хвост лога); в live-цепочке маршрут один, поэтому перехода к
+следующей модели нет. Общий бюджет
 цепочки `HARNESS_CHAIN_BUDGET_SECONDS` workflow считает как лимит job минус
 20 минут запаса: при штатных 360 минутах это 20400 с (340 мин); в
 `task-runner.yml` default `HARNESS_CHAIN_BUDGET_SECONDS=19800` (запас 30 мин).

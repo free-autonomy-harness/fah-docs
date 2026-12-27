@@ -107,12 +107,13 @@ FSM: `task` → `active` → (publish/done) или `failed` → `blocked` (2 о�
 
 ## Статус на 2026-12-27
 
-- #282 (сплит документации в `fah-docs`) закрыт 2026-12-20: в `fah-core`
-  остался только README, канон документации и `check_docs.py` — в `fah-docs`.
+- #282 (сплит документации в `fah-docs`) закрыт 2026-12-20: в корне `fah-core`
+  остались README и аудит-файлы (`audit-autonomy.md`/`audit-autonomy.json`),
+  канон документации и `check_docs.py` — в `fah-docs`.
 - #65 (P6.3, управление NVIDIA-ключами из UI) и #78 (self-kick health)
   закрыты 2026-12-12.
-- Live main на 2026-12-27: `cc2269c` (PR #445); основные merged-PR дня —
-  core#440–#453 (redact/hardening, `ab-batch` redaction).
+- Live main на 2026-12-27: `8b42f03` (merge core#454); основные merged-PR
+  дня — core#440–#454 (redact/hardening, `ab-batch` redaction).
 
 ## Dry-run / live (per-issue, см. `compute_issue_dry_run` в `publish/run.py`)
 
@@ -166,9 +167,10 @@ FSM: `task` → `active` → (publish/done) или `failed` → `blocked` (2 о�
   (`manage / kernel-merge`).
 - Imмунные пути: `manage-settings/` и `verify/` — агент не может трогать.
 - Серверный OAuth и event-store — живые: code-exchange воркер в `dev-oauth`
-  (Cloudflare Worker, см. ниже), event-store шины — `fah-connection`
-  (`fah_connection/event_store.py`, durable-ветка `event-store` в
-  `integrations / telegram`; connection#29/#32).
+  (Cloudflare Worker, см. ниже), event-store шины — в `fah-connection`
+  (`fah_connection/event_store.py`, durable-ветка `event-store` и connector
+  `telegram` там же; target-лист `integrations` в core —
+  `targets/integrations.yml` — указывает на `fah-connection`; connection#29/#32).
 - Gemini заменён на одну `NVIDIA_API_KEY` (CV148).
 
 ## Kernel auto-merge
