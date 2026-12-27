@@ -278,15 +278,10 @@ merge не пройдёт, а не пройдёт «тихо». **Обновле
   прогон на живой ключ (объявленный `limit` > 1 лишних слотов не даёт —
   concurrency-группа work по key_slot), SubQ — по лимиту на ключ (5 задач;
   сам SubQ в спячке с 2026-12-21 — см. agent-guide-verify).
-  Лимиты объявляются в `fah.config.yml` `providers.<p>.limit` (fah-core / fah-verify)
+  Лимиты объявляются в `fah.config.yml` `providers.<p>.limit`, env-override
   — `HARNESS_KEY_LIMIT_<PROVIDER>`; override читает fah-core dispatch
   (`KEY_LIMIT_ENV`), не verify-воркфлоу. Деградационный коридор прежний: живых
   ключей нет → `HARNESS_KEY_SLOTS` (по умолчанию 1).
-  Граница между репозиториями: `providers.nvidia.limit: 5` в
-  `fah-verify/fah.config.yml` — ёмкость сервисной очереди Q2 meta-review
-  (5 задач на NVIDIA-ключ), а не лимит dispatch'а `fah-core`; в dispatch'e
-  NVIDIA жёстко ограничен одним параллельным прогоном на ключ независимо от
-  объявленного `limit` (слот = concurrency-группа по `key_slot`, а не выбор ключа).
 
 Плюс **права Admin App**: `Pull requests: write` + `Checks: read`. Они записаны
 в `fah-manage-settings/bootstrap/app-manifest.yml`, выдаются только в UI GitHub
