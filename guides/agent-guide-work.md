@@ -127,8 +127,7 @@ Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SEC
 
 - NVIDIA-маршрут использует `NVIDIA_API_KEY` (`key_env` в `model_chain.json`).
   Ключ только в env-file своего маршрута (`0600`), удаляется после вызова.
-- `NVIDIA_API_KEY_1..N` + `HARNESS_KEY_SLOTS=N` — параллельные слоты
-  (`slot = issue % N`). 1 ключ = 1 слот.
+- `NVIDIA_API_KEY_1..N` + `HARNESS_KEY_SLOTS=N` — параллельные слоты (`slot = issue % N` → 0..N−1; слот 0 отображается на ключ `NVIDIA_API_KEY_N`, 1..N−1 — на `NVIDIA_API_KEY_1..N−1`). 1 ключ = 1 слот.
 - `egress-allowlist.sh` — iptables default DROP, белый список ассетов; в лог
   попадают только provider/model, число аргументов, имена флагов.
 - `notify.py` читает `meta.attempts` и `usage-<route>.json` — structured
