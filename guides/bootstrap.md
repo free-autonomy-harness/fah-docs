@@ -43,6 +43,18 @@ Settings -> Developer settings -> GitHub Apps -> New GitHub App.
   все репо, включая новые `fain` (тогда ещё `harness-fain`),
   `fah-chronicle` — тогда `harness-chronicle`).
 
+Отдельный **Admin App** `free-autonomy-harness-settings` — для branch
+protection/Pages/создания репо и доверенных merge'ей (`manage / spec-merge`,
+`kernel-merge`, `harness-edit-merge`, `manual-dev-merge`). Файл-источник его
+прав — `fah-manage-settings/bootstrap/app-manifest.yml` (в нём `default_permissions`:
+`administration`, `contents`, `issues`, `pull_requests`, `actions`, `pages`,
+`variables`, `workflows` — write; `checks`, `statuses` — read; `metadata` —
+read; секреты в манифесте отсутствуют). Его секреты — `MANAGE_APP_ID` и
+`MANAGE_APP_PRIVATE_KEY` в `fah-manage-settings`, плюс `REVIEWER_APP_ID`
+(отдельный App ревьюера, `REVIEWER_APP_ID != MANAGE_APP_ID`; `fah-verify`
+сверяет его с `EXPECTED_REVIEWER_APP_ID`). `manage / app-permissions`
+fail-closed сверяет фактические права с манифестом.
+
 Сгенерируйте private key. `APP_ID` и `APP_PRIVATE_KEY` удобнее сделать
 организационными secrets с видимостью **All repositories** — тогда их видят
 все репозитории организации, включая `fah-verify`. Если secrets локальные,
@@ -126,7 +138,11 @@ GH_TOKEN=<token> python scripts/bootstrap_labels.py --repo OWNER/fah-core
 | `harness:active` | взята в работу |
 | `harness:failed` | была ошибка |
 | `harness:blocked` | вторая ошибка, не брать |
+| `harness:give-up` | терминальная остановка safe exit; снимает только оператор |
 | `harness:done` | закрыта |
+| `harness:project` | umbrella-ишью проекта (родитель sub-issues), не диспатчится |
+| `harness:backlog` | в очереди, не брать (задачи тест-юзера; продвигаются `daily`/dispatch) |
+| `harness:archive` | закрыто гигиеной `core / issues-cleanup` |
 | `harness:needs-approval` | fallback kernel PR: авто-контур недоступен, нужен ручной approve |
 | `harness:needs-labels` | guard ждёт `allow-deps` / `allow-tests` |
 | `harness:dry-run` | эта issue всегда получает PR без merge |
@@ -134,10 +150,17 @@ GH_TOKEN=<token> python scripts/bootstrap_labels.py --repo OWNER/fah-core
 | `harness:publish` | повтор publish для существующего PR |
 | `allow-tests` | разрешить менять tests |
 | `allow-deps` | разрешить менять зависимости |
-| `allow-assets` | разрешить бинарные ассеты в `assets/` (≤ 1 МБ) |
+| `allow-assets` | разрешить бинарные ассеты в `assets/` (≤ 1 МБ); создаётся не `bootstrap_labels.py`, а `auto_labels` target'а (`fain`) |
 | `target:fain` | target fain (`fain`) |
 | `target:console` | target console (`fah-console`) |
+| `target:integrations` | target integrations (`fah-connection`) |
+| `target:influencer` | target influencer (`influencer-fah`) |
 | `target:core` | target core |
+
+`harness:project` создаётся/применяется dispatch'ом, `harness:archive` —
+гигиеной (`issues_cleanup.py`), `harness:backlog` — `repo_new.py`/dispatch/
+тест-юзером; `harness:give-up` и `harness:needs-input`/`autocreated` также
+появляются автоматически (ensure_label в dispatch/`add_labels`).
 
 ## 5. Branch protection
 
@@ -188,10 +211,13 @@ base SHA из target, а `external/verify` — из verify.
 
 ## 7. Smoke моделей
 
-В `fah-work` запустите `work / check-models` (workflow_dispatch). Должны
-пройти живые маршруты в порядке `model_chain.json` (chain v2; live 2026-12-22):
-MiniMax M3.1 Flash, Inkling 2 Small, Mistral Large 4 (2400 с, прямой
-провайдер), GLM 5.3 Flash. У NVIDIA-маршрутов timeout 3300 с; расчёт общего
+В `fah-work` запустите `work / check-models` (workflow_dispatch). Список
+маршрутов — `route_names()` из всех `scripts/model_chain*.json` (включая
+`model_chain.freellmapi.json`); live `fah-work` main 2026-12-28: основной
+маршрут `nemotron-super-vl-nvidia` (Nemotron 3.5 Super VL, timeout 3300 с) и
+отдельный `freellmapi-auto` (opt-in `llm: freellmapi`, 3300 с). Secrets
+workflow — `NVIDIA_API_KEY` и `MISTRAL_API_KEY_1`; preflight `freellmapi-auto`
+без `FREELLMAPI_KEY`/`HERMES_BASE_URL` падает fail-closed. Расчёт общего
 бюджета цепочки и резервного core watchdog описан в
 [`architecture.md`](../architecture/architecture.md).
 

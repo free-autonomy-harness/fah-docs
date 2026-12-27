@@ -24,7 +24,7 @@
 
 ## 1. Статус: что уже работает и что ещё нет
 
-Проверено по коду `origin/main` на 2026-12-15.
+Проверено по коду `origin/main` на 2026-12-15, обновлено по live 2026-12-28.
 
 > **Про `hello-export`.** Модуль уже вендорен на `main` шины и включён в
 > реестр (`modules/hello-export/module.yml`); PR `fah-connection#3` смержен
@@ -56,23 +56,34 @@
   только GET, без токенов; лента `events.jsonl` и реестр `modules.json`.
 - **Продюсер `harness-event`** в ядре (`scripts/daily.py`, функция
   `kick_integrations`): `repository_dispatch` с payload
-  `{type, title, detail, url}` в `fah-connection`.
+  `{id, type, title, detail, url[, run_id]}` в `fah-connection`.
 
-### Ещё не готово
+### Загрузчик `repo@sha` и durable event-store (есть на main)
 
-Не рассчитывайте на это в первом модуле:
-
-- **Загрузчик модуля из внешнего репозитория (`repo@sha`).** Шина пока
-  импортирует только код, который уже лежит в её окружении. Отдельный репо
-  модуля не подхватывается автоматически.
-- **Durable-публикация event-store.** В GitHub Actions checkout имеет
-  `contents: read`; append живёт только на runner и не коммитится обратно.
-  Для постоянного хранения нужен `contents: write` + commit-шаг или внешнее
-  хранилище (`fah-connection/README.md`, раздел Event-store).
-- **Переключение console на `fah-connection`.** Сейчас
-  `EVENT_BUS_REPO` = `KEY_VAULT_REPO` = `fah-core` (`src/config.ts`), и
-  console читает `data/` из ядра (которого на `main` ядра сейчас нет), а не
-  единый store организации в `fah-connection`.
+- **Загрузчик внешнего модуля (`repo@sha`) существует**:
+  `fah_connection/sources.py` (`ModuleSourceLoader`, `normalize_pin`) и
+  `fah_connection/modules.py` поддерживают запись реестра с полем `sha` —
+  полный 40-hex commit SHA. Loader забирает репозиторий строго на этом SHA
+  во внешний кэш (`FAH_MODULE_CACHE` или `$XDG_CACHE_HOME/fah-connection/modules`,
+  кэш внутри дерева шины отвергается), после checkout сверяет `HEAD == sha`;
+  ветки/теги/`latest`/сокращённый SHA запрещены. Токен приватного репо —
+  `FAH_MODULE_FETCH_TOKEN` (env, не попадает в argv/логи/окружение модуля).
+  Канонический валидатор ядра (`fah-core/scripts/module_manifest.py`)
+  разрешает опциональный `sha` в записи `modules.json` (`ALLOWED_REGISTRY_ENTRY_KEYS`
+  включает `sha`, проверяется `COMMIT_SHA_RE ^[0-9a-fA-F]{40}$`).
+- **Durable event-store в GitHub Actions есть**:
+  `fah_connection/durable_store.py` (вариант A — `contents: write` +
+  commit-шаг в том же репо, без внешних сервисов) коммитит событие в ветку
+  `event-store` (незащищённая ветка; `main` защищён и push бота в него
+  отклоняется) с ограниченным retry, затем коммитит delivery-ledger
+  (`data/events.jsonl.delivery/`). Вход `telegram.yml`:
+  repository_dispatch `harness-event`, порядок commit события → доставка →
+  commit ledger (at-least-once). См. `fah-connection/README.md`, раздел
+  «Durable event-store в GitHub Actions».
+- **Переключение console на `fah-connection`** (ещё не сделано): по-прежнему
+  `EVENT_BUS_REPO` = `KEY_VAULT_REPO` = `fah-core` (`fah-console/src/config.ts`),
+  console читает `data/` из ядра, а не единый store организации в
+  `fah-connection`.
 - ~~**Sandbox / subprocess-исполнение.**~~ Реализовано:
   `fah_connection/executor.py` запускает entrypoint и healthcheck отдельным
   subprocess (таймауты 30 s / 5 s) с минимумом env и только собственными
@@ -82,7 +93,10 @@
   `module.yml` контрактом ядра (`fah_connection/manifest.py`).
 - **`id`/`run_id` от продюсеров.** Store принимает их, а без них выводит
   канонический `id` из содержимого, так что дедуп работает и без
-  идентификатора; продюсер `core / daily` шлёт только `{type, title, detail, url}`.
+  идентификатора. Продюсер `core / daily` (`kick_integrations` /
+  `integration_payload`) сам вычисляет детерминированный `id` по
+  run+type+url и шлёт `run_id` из `GITHUB_RUN_ID`, если это положительное
+  целое.
 
 ### Решения владельца (2026-12-14), на которые ориентируется гайд
 
@@ -92,7 +106,7 @@
 | Event-store один на организацию, в `fah-connection` | не храните события в репо модуля; читайте/пишите только через шину |
 | `id`/`run_id` шлют продюсеры | ваш модуль, публикующий события, обязан передавать стабильный `id` (или `run_id`) |
 | Исполнение модуля — subprocess с таймаутом и только `required_secrets` | не полагайтесь на чужие переменные окружения и не работайте дольше таймаута |
-| Долгосрочно — загрузка `repo@sha` | модуль должен быть самодостаточным: один репо, без соседних модулей |
+| Загрузка `repo@sha` (уже работает) | модуль должен быть самодостаточным: один репо, без соседних модулей |
 
 ## 2. Контракт `module.yml`
 
@@ -194,11 +208,13 @@ python3 -m scripts.module_manifest /path/to/hello-export/module.yml
   манифесты вне каталога реестра отклоняются.
 - Манифест и файл entrypoint должны физически существовать в checkout:
   валидатор резолвит `manifest` от каталога реестра и `entrypoint` от
-  каталога манифеста. Поэтому пока нет загрузчика `repo@sha`, код модуля
-  должен быть вендорен в `fah-connection` рядом с манифестом. На `main`
-  реестр уже канонический: все 6 модулей (`console`, `telegram`,
+  каталога манифеста. Для записи **с** `sha` это уже может быть внешний
+  репозиторий (загрузчик `repo@sha` — см. раздел «Загрузчик `repo@sha` и durable event-store» выше):
+  `manifest` резолвится в fetched-дереве `repo@sha`. Запись **без** `sha`
+  означает вендоренный модуль — код рядом с манифестом в `fah-connection`.
+  На `main` реестр уже канонический: все 6 модулей (`console`, `telegram`,
   `hello-export`, `webhook-notify`, `telegram-digest`, `github-issue-sync`)
-  вендорены в самом `fah-connection` со своими `module.yml`.
+  вендорены в самом `fah-connection` со своими `module.yml` без `sha`.
 
 Проверка реестра:
 
@@ -384,10 +400,13 @@ healthcheck:
    тесты, README, ни одного секрета. Проверьте манифест каноническим
    валидатором (раздел 2).
 2. **Сделайте форк `fah-connection` и ветку.** Не пушьте в `main`.
-3. **Добавьте манифест и запись реестра.** Канонически: каталог
-   `modules/<name>/` с `module.yml` и (пока нет `repo@sha`) кодом на
-   фиксированном SHA; в `modules.json` — запись
-   `{"name": "<name>", "repo": "<owner>/<repo>", "manifest": "modules/<name>/module.yml", "enabled": false}`.
+3. **Добавьте манифест и запись реестра.** Два пути:
+   - вендоренный: каталог `modules/<name>/` с `module.yml` и кодом; в
+     `modules.json` — запись
+     `{"name": "<name>", "repo": "<owner>/<repo>", "manifest": "modules/<name>/module.yml", "enabled": false}` (без `sha`);
+   - внешний pinned-модуль: запись
+     `{"name": "<name>", "repo": "<owner>/<repo>", "manifest": "module.yml", "sha": "<полный 40-hex commit SHA>", "enabled": false}`
+     — код остаётся в репо модуля на этом SHA, loader забирает его сам.
 4. **Проверьте реестр и health-check** в checkout шины:
    ```bash
    python3 -m fah_connection.modules --registry modules.json --health
@@ -405,8 +424,9 @@ healthcheck:
 8. **Откат** — `enabled: false`; append и другие модули не затрагиваются.
 
 Шина читает тот же канонический реестр, что и ядро: инлайн-формата с
-восемью полями больше нет. Код модуля должен быть вендорен в checkout шины
-(загрузчика `repo@sha` пока нет).
+восемью полями больше нет. Код модуля либо вендорен в checkout шины рядом с
+манифестом (запись без `sha`), либо подтягивается загрузчиком `repo@sha`
+(запись с полным 40-hex `sha`, см. `fah_connection/sources.py`).
 
 ## 8. Локальное тестирование
 
