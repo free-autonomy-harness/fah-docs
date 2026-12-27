@@ -26,21 +26,21 @@
 
 ## Манифесты и workflow (где что лежит)
 
-- `core/targets/<alias>.yml` — манифест целевого проекта (`fain.yml`,
+- `targets/<alias>.yml` — манифест целевого проекта (`fain.yml`,
   `console.yml` в проде; `sandbox.yml`/`lab.yml` архивные).
-- `core/guard/rules.yml` — правила проверки патча (запрещённые пути, секреты,
+- `guard/rules.yml` — правила проверки патча (запрещённые пути, секреты,
   лимиты, `allow-tests`/`allow-deps`/`allow-assets`).
-- `core/scripts/dispatch.py` — `core / dispatch`: очередь `harness:task`,
+- `scripts/dispatch.py` — `core / dispatch`: очередь `harness:task`,
   triage target, запуск `work/agent`, watchdog.
-- `core/publish/run.py` — `core / publish`: prepare → clone → apply → guard →
+- `publish/run.py` — `core / publish`: prepare → clone → apply → guard →
   verify → PR → проверки → merge → deploy.
-- `core/scripts/daily.py` — `core / daily`: дневной цикл, дайджест, тест-юзер,
+- `scripts/daily.py` — `core / daily`: дневной цикл, дайджест, тест-юзер,
   backlog → task (кап 1/день/проект).
-- `core/scripts/resume.py` — `core / resume`: снять паузу, вернуть failed/blocked в очередь.
-- `core/.github/workflows/` — dispatch.yml, publish.yml, daily.yml, health.yml,
+- `scripts/resume.py` — `core / resume`: снять паузу, вернуть failed/blocked в очередь.
+- `.github/workflows/` — dispatch.yml, publish.yml, daily.yml, health.yml,
   target-register.yml, ab-batch.yml, harness-edit.yml, resume.yml, state.yml,
   issues-cleanup.yml, scaffold.yml, selftest.yml, verify-pr.yml, chronicle.yml,
-  app-check.yml, give-up.yml, ab-compare.yml (полный список — API workflows).
+  app-check.yml, give-up.yml, ab-compare.yml, ci.yml (полный список — API workflows).
 
 ## Verify mode (site|app|python|bot) #87
 
@@ -105,12 +105,16 @@ FSM: `task` → `active` → (publish/done) или `failed` → `blocked` (2 о�
 авто-линковка в dispatch (реализует GLM).
 `scripts/migrate_project_parents.py` — dry-run по умолчанию, `--apply` для линковки.
 
-## Статус на 2026-12-12
+## Статус на 2026-12-27
 
-- #65 — PR#6 merged, issue done (дедлок-фикс подтверждён).
-- #78 закрыт (fain news + self-kick live).
+- #282 (сплит документации в `fah-docs`) закрыт 2026-12-20: в `fah-core`
+  остался только README, канон документации и `check_docs.py` — в `fah-docs`.
+- #65 (P6.3, управление NVIDIA-ключами из UI) и #78 (self-kick health)
+  закрыты 2026-12-12.
+- Live main на 2026-12-27: `cc2269c` (PR #445); основные merged-PR дня —
+  core#440–#453 (redact/hardening, `ab-batch` redaction).
 
-## Dry-run / live (per-issue, см. `compute_issue_dry_run` в `core/publish/run.py`)
+## Dry-run / live (per-issue, см. `compute_issue_dry_run` в `publish/run.py`)
 
 Порядок (по приоритету):
 1. `FORCE_MERGE` → всегда live (выключает любой dry-run).
@@ -131,12 +135,20 @@ FSM: `task` → `active` → (publish/done) или `failed` → `blocked` (2 о�
 
 - 3 пары held-out issue 18–23 (`<!-- ab-pair:pairN -->`), базовый SHA `fa49ca0`,
   режимы `baseline` / `retrieved`, dry-run; все 6 прогонов success,
-  PR `sandbox#17–#22` без merge.
-- `pair11` (pair11=46:47) **ещё не завершён** — ждёт свободный слот.
-- 50 пар **не достигнуты**; retrieved по умолчанию выключен до ≥10 пар и вердикта
-  владельца (P1.4).
-- `work / agent` input `memory_mode=baseline|shadow|playbook|retrieved`;
-  обычная очередь — `shadow` (prompt без изменений).
+  PR `sandbox#17–#22` без merge (исторический P1.3).
+- Live-манифест `scripts/ab_batch.yml`: `pairs` — pair11 (46:47), pair12
+  (70:71), pair13 (72:73) (issues закрыты `harness:archive`); `new_pairs` —
+  pair17–53 (37 шаблонов; `--create-issues` переиспользует/переоткрывает
+  issues по маркеру, без `harness:task`, потолок `--max-new-pairs N`).
+- Порог вердикта P1.4 — **50 сравнимых пар**: `fah-shell/scripts/ab_compare.py`
+  (`--min-pairs`, default 50; workflow `core / ab-compare`, input
+  `min_pairs`=50); ниже порога вердикт `insufficient_data`. Обычная очередь —
+  `shadow` (prompt без изменений), `retrieved` не включён;
+  `HARNESS_MEMORY_ENABLED=true` — только после живого A/B-решения владельца.
+- `work / agent` input `memory_mode=baseline|shadow|playbook|retrieved|full`;
+  arm-фичи A/B (`arm_features`) — закрытый реестр в `scripts/ab_batch.py`
+  (`memory_shadow`, `meta_evo_playbook`, `memory_lessons`, `memory_full`,
+  `en_prompt`, `complexity_grading`).
 
 ## Guard / безопасность
 
@@ -153,12 +165,15 @@ FSM: `task` → `active` → (publish/done) или `failed` → `blocked` (2 о�
   независимого AI-review (`verify / meta-review`) + trusted merge
   (`manage / kernel-merge`).
 - Imмунные пути: `manage-settings/` и `verify/` — агент не может трогать.
-- Серверный OAuth и event-store в target **ещё в работе** (не готовы).
+- Серверный OAuth и event-store — живые: code-exchange воркер в `dev-oauth`
+  (Cloudflare Worker, см. ниже), event-store шины — `fah-connection`
+  (`fah_connection/event_store.py`, durable-ветка `event-store` в
+  `integrations / telegram`; connection#29/#32).
 - Gemini заменён на одну `NVIDIA_API_KEY` (CV148).
 
 ## Kernel auto-merge
 
-- `core/publish` при `requires_approval` dispatch'ит `meta-review` (fah-verify)
+- `core / publish` (`publish/run.py`) при `requires_approval` dispatch'ит `meta-review` (fah-verify)
   и `manage / kernel-merge` (fah-manage-settings).
 - Гейты: `meta-review` = `success` на head SHA; `harness/verify` +
   `external/verify` + нативный `test` = success; без immune-путей; kill
