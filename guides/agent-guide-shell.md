@@ -4,7 +4,7 @@
 `fah-shell` — Python/bash-оболочке рекурсии Harness², A/B-анализа и памяти
 уроков. Это **не** веб-приложение и не копия `fah-core`: dispatch, publish,
 guard и очередь задач остаются в core; задачи и надзор — в `fah-core`
-(`target:fah-shell`). Факты сверены с live `main` `d277115` (2026-12-27).
+(`target:fah-shell`). Факты сверены с live `main` `ad4249b` (2026-12-28).
 
 ## Где что лежит
 
@@ -152,14 +152,16 @@ exit `0` — успешно, `2` — вход не найден или непр�
 честно несёт `comparison.memory_injection` и `effect_comparable`
 (= `comparable` и `memory_injection is True`): `JobBenchLabRunner` объявляет
 `false`, поэтому per-leg метрики валидны, но дельту нельзя атрибутировать
-памяти. Отчёт `fah-shell-ab-benchmark-report/v1`: `rows`, `by_mode`,
-`by_features`, `by_pair`, `baseline_check`; неизвестная стоимость — `None`,
+памяти. Отчёт `fah-shell-ab-benchmark-report/v1`: `manifest`, `rows`,
+`by_mode`, `by_pair`, `comparison`, `baseline_check` (`by_features` —
+ключ `ab_report.py`, не benchmark-отчёта); неизвестная стоимость — `None`,
 не `0.0`.
 
 `probe_budget.py`: пробами считаются только режимы `playbook`, `retrieved` и
-`full` (`baseline`/`shadow` не входят). Бюджет — `--budget N` или repo
-variable `HARNESS_PROBE_BUDGET` в `--repo` (по умолчанию
-`free-autonomy-harness/fah-core`, нужен `GH_TOKEN`/`GITHUB_TOKEN`). Коды
+`full` (`baseline`/`shadow` не входят). Бюджет — `--budget N` (токен не
+нужен) или repo variable `HARNESS_PROBE_BUDGET` в `--repo` (по умолчанию
+`free-autonomy-harness/fah-core`; только этот путь читает variable и требует
+`GH_TOKEN`/`GITHUB_TOKEN`). Коды
 возврата: `0` — в пределах бюджета, `1` — превышен, `2` — ошибка
 аргументов/входа/конфигурации (fail-closed, «бесконечного бюджета» нет).
 
@@ -212,16 +214,24 @@ assembler (`unanimous|majority|split|assembler_overrides`), `degraded`;
 `structured_memory.py`: read-only retrieval из versioned JSON snapshot, без
 записи, online learning и embeddings; `MAX_LESSONS = 3`; поля
 `REQUIRED`/`ALLOWED`, `evidence_contrast` (P-H2.4) обязателен только на
-publish-пути, `provenance` опционален; `FORBIDDEN`/`STRICT_FORBIDDEN` режут
-URL/секреты/CoT.
+publish-пути, `provenance` в схеме опционален (только для retrieval старых
+уроков), но на publish-пути `publish_lessons.py` (и `extract_lesson.py`)
+вызывает `require_provenance()`: нужны `provenance.run` и ссылка `issue`
+или `pr`, иначе урок уходит в карантин; `FORBIDDEN`/`STRICT_FORBIDDEN`
+режут URL/секреты/CoT.
 
 `publish_lessons.py publish --draft FILE --snapshot FILE --quarantine DIR
 [--report FILE] [--last-lesson-floor/--no-last-lesson-floor]`:
 валидация → карантин невалидных → канонический дедуп по id и content-key →
 конфликты (`conflicts`, `supersedes_hints`, без перезаписи) → GC по retention
-(удаляются только retired-уроки старше 180 дней; keep-правила; floor
-«последний урок» по умолчанию выключен, включается `--last-lesson-floor` или
-env `HARNESS_LAST_LESSON_FLOOR=1`) → versioned snapshot + `EXPERIENCE.md`.
+(кандидаты — схемно-валидные записи вне `eligible_lessons`: TTL-истёкшие,
+`superseded`, `outcome-blocked`; схемно-битые не трогаются; удаляются только
+те, у кого не сработало ни одно keep-правило: `retention` (возраст ≤
+`RETENTION = 180 дней`), `duplicate_id`, `outcome_blocked`,
+`invalid_created_at`, `future_created_at`, `superseded_by_removed`,
+`last_lesson_floor`, `gc_error`, `no_valid_lessons`; floor «последний урок»
+по умолчанию выключен, включается `--last-lesson-floor` или env
+`HARNESS_LAST_LESSON_FLOOR=1`) → versioned snapshot + `EXPERIENCE.md`.
 Подкоманда `facts --run-id N --work-repo OWNER/REPO --out FILE` требует
 `GH_TOKEN`.
 
@@ -232,8 +242,9 @@ Workflow stage B `.github/workflows/memory-facts.yml` (только
 (нужны `APP_ID`/`APP_PRIVATE_KEY`, fail-closed); обычный путь — facts-only без
 модели; `use_model=true` — отдельный шаг с allowlist Q2-ключей
 `NVIDIA_API_KEY_2..16` и проверкой `key_select.py` до CLI. Артефакты
-(`memory-facts-<run>-<attempt>`, 30 дней): только redacted `facts.json`,
-`report.json`, `model-report.json` из `memory-stage-out/`.
+(`memory-facts-<github.run_id>-<github.run_attempt>`, 30 дней): только
+redacted `facts.json`, `report.json`, `model-report.json` из
+`memory-stage-out/`.
 
 Workflow stage C `.github/workflows/memory-publish.yml` — триггеры
 `repository_dispatch` типа `lessons-extract-ready` и `workflow_dispatch`;
@@ -241,8 +252,9 @@ inputs: `work_repo` (allowlist ровно `<owner>/fah-work`, иначе fail-cl
 `draft_source` (`local|artifact`, default `local`), `artifact_run_id`,
 `artifact_name`, `source_repo`. В `repository_dispatch` режим `artifact`:
 из `client_payload` читаются `artifact_run_id`, `artifact_name`, `work_repo`;
-скачивается `draft.json` из artifact `lessons-extract` в `source_repo`
-(allowlist `<owner>/fah-work`). Job `publish` — только
+скачивается `draft.json` из artifact с именем `artifact_name` (напр.
+`lessons-extract-<agent_run_id>`) в `source_repo` (allowlist
+`<owner>/fah-work`). Job `publish` — только
 `github.ref == 'refs/heads/main'`, `environment: memory-publish`, timeout 15,
 `permissions: contents: read`; пишущий App-токен ограничен
 `permission-contents: write` + `permission-pull-requests: write` (в artifact-
@@ -290,7 +302,7 @@ bash -n scripts/harness2_lab.sh
 bash scripts/harness2_lab.sh path
 ```
 
-На live `main` `d277115` (2026-12-27): `Ran 1018 tests`, `OK (skipped=2)` —
+На live `main` `ad4249b` (2026-12-28): `Ran 1041 tests`, `OK (skipped=2)` —
 пропущены `SchemaParityTest` без `HARNESS_WORK_CHECKOUT` и тест живого
 снапшота (`memory/` не входит в репозиторий). `requirements.txt` пинит
 `PyYAML==6.0.5`.

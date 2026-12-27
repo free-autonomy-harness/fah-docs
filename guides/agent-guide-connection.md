@@ -273,16 +273,20 @@ entrypoint и healthcheck запускается отдельным subprocess-�
   HTTP 200 с `{"ok": false}` — тоже недоставка, успех только при `ok is true`.
   `healthcheck()` — локальный, без сети и секретов.
 - **github-issue-sync**: событие шины → создание/обновление issue в целевом
-  репозитории. Дедуп по маркеру `<!-- fah-issue-sync:key=<sha256> -->`,
-  managed-блок `<!-- fah:managed:begin/end -->` обновляется идемпотентно,
-  ручные правки вне блока сохраняются. `FAH_ISSUE_SYNC_MODE`: `dry-run` или
+  репозитории. Дедуп по маркеру `<!-- fah-issue-sync:key=<32 hex> -->`:
+  key — первые 32 hex sha256 нормализованного `id` события
+  (`hexdigest()[:32]`, `KEY_RE = ^[0-9a-f]{32}$`), managed-блок
+  `<!-- fah:managed:begin/end -->` обновляется идемпотентно, ручные правки
+  вне блока сохраняются. `FAH_ISSUE_SYNC_MODE`: `dry-run` или
   `live` (любое иное значение = `dry-run`); dry-run полностью офлайн.
   `GITHUB_TOKEN` — fine-grained с `issues:write` только на целевой репо;
   `FAH_ISSUE_REPO` — `owner/repo`.
 - **webhook-notify**: POST канонического JSON (`sort_keys`, компактные
   разделители, UTF-8) на `FAH_WEBHOOK_URL` с HMAC-SHA256 подписью
-  `FAH_WEBHOOK_SECRET`; заголовки `Content-Type`, `User-Agent`,
-  `X-FAH-Event-Id`, `X-FAH-Event-Type` и подпись; 2xx = доставлено. Обе
+  `FAH_WEBHOOK_SECRET`: `X-FAH-Signature: sha256=<hmac>` по
+  `<X-FAH-Timestamp>.<raw_body>`; заголовки `Content-Type`, `User-Agent`,
+  `X-FAH-Event-Id`, `X-FAH-Event-Type`, `X-FAH-Timestamp` (unix seconds),
+  `X-FAH-Delivery-Attempt` (1..3), `X-FAH-Signature`; 2xx = доставлено. Обе
   переменные обязательны (иначе `missing-secrets`).
 - **hello-export**: эталонный вендоренный модуль; `consume` дописывает событие
   строкой JSONL в `FAH_HELLO_EXPORT_OUT` (или `data/hello-export.jsonl`) и
