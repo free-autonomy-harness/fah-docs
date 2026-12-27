@@ -274,19 +274,14 @@ merge не пройдёт, а не пройдёт «тихо». **Обновле
   `issue % N`, 0 → N). Ключ для issue-пути выбирает Q1-селектор —
   `work/scripts/key_slots.py select-queue` — по живым секретам и
   `fah.config.yml`. Ёмкость очереди считает
-  `core/scripts/dispatch.py:dispatch_slot_capacity`.
-
-  Эффективная параллельность провайдера ограничена двумя вещами сразу:
-  декларативный `providers.<p>.limit` (env-override `HARNESS_KEY_LIMIT_<PROVIDER}`,
-  читается в fah-core dispatch через `KEY_LIMIT_ENV`, не во verify-воркфлое)
-  и число живых ключей `NVIDIA_API_KEY_1..N`. Для NVIDIA жёстко 1 параллельный
-  прогон на живой ключ через группу `work` по `key_slot` (`slot = issue % N`,
-  `HARNESS_KEY_SLOTS`) — объявленный `limit` > 1 лишних слотов не даёт. Для SubQ
-  — лимит на ключ (5 задач; сам SubQ в спячке с 2026-12-21 — см.
-  agent-guide-verify).
-
-  Деградационный коридор прежний: живых ключей нет → `HARNESS_KEY_SLOTS`
-  (по умолчанию 1).
+  `core/scripts/dispatch.py:dispatch_slot_capacity`: NVIDIA — 1 параллельный
+  прогон на живой ключ (объявленный `limit` > 1 лишних слотов не даёт —
+  concurrency-группа work по key_slot), SubQ — по лимиту на ключ (5 задач;
+  сам SubQ в спячке с 2026-12-21 — см. agent-guide-verify).
+  Лимиты объявляются в `fah.config.yml` `providers.<p>.limit`, env-override
+  — `HARNESS_KEY_LIMIT_<PROVIDER>`; override читает fah-core dispatch
+  (`KEY_LIMIT_ENV`), не verify-воркфлоу. Деградационный коридор прежний: живых
+  ключей нет → `HARNESS_KEY_SLOTS` (по умолчанию 1).
 
 Плюс **права Admin App**: `Pull requests: write` + `Checks: read`. Они записаны
 в `fah-manage-settings/bootstrap/app-manifest.yml`, выдаются только в UI GitHub
