@@ -172,7 +172,10 @@ SubQ-маршрутов/ключей нет (убраны 2026-12-21), workflow 
 Маршрутизация уже существующая, новый селектор не нужен:
 
 1. `fah.config.yml` объявляет `providers.nvidia.secret:
-   VERIFY_NVIDIA_API_KEY`, `queue: service`, `limit: 1`.
+   VERIFY_NVIDIA_API_KEY`, `queue: service`, `limit: 5` (решение владельца
+   2026-12-24: 5 задач на NVIDIA-ключ; env-override
+   `HARNESS_KEY_LIMIT_NVIDIA`; актуальное значение — источник истины
+   `fah-verify/fah.config.yml`, `providers.nvidia.limit`).
 2. Шаг workflow «Select reviewer key (declarative chain)» передаёт
    `scripts/nvidia_key.py` декларативную цепочку review:
    `python scripts/nvidia_key.py --chain review --config fah.config.yml --discriminator "$PR_NUMBER"`.
