@@ -19,8 +19,9 @@
    упорядоченную последовательность ``CV01..CVN``. ``CV00`` недопустим;
    пропуски, дубликаты и нарушение порядка сообщаются отдельно.
 
-3. **Обязательные гайды** (``REQUIRED_GUIDES``): каждый из шести гайдов —
-   четыре ``agent-guide-<repo>.md``, ``security.md`` и ``spec-flow.md`` —
+3. **Обязательные гайды** (``REQUIRED_GUIDES``): каждый из девяти гайдов —
+   семь ``agent-guide-<repo>.md`` (core, work, verify, manage-settings,
+   console, proxy, chronicle), ``security.md`` и ``spec-flow.md`` —
    обязан существовать как файл. Проверка fail-closed: отсутствие любого
    из них — ошибка, даже если на него не ведёт ни одна относительная
    ссылка (иначе удаление гайда молча проходило бы проверку ссылок).
@@ -93,6 +94,9 @@ REQUIRED_GUIDES: tuple[Path, ...] = (
     Path("guides") / "agent-guide-work.md",
     Path("guides") / "agent-guide-verify.md",
     Path("guides") / "agent-guide-manage-settings.md",
+    Path("guides") / "agent-guide-console.md",
+    Path("guides") / "agent-guide-proxy.md",
+    Path("guides") / "agent-guide-chronicle.md",
     Path("guides") / "security.md",
     Path("guides") / "spec-flow.md",
 )
