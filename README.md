@@ -15,7 +15,26 @@ Target-репозиторий harness; задачи и надзор — в `fah-
 
 Публичная документация Free Autonomy Harness: руководства агентов по репозиториям,
 архитектура, ежедневные операции и операторский runbook. Исходные репозитории
-(`fah-core`, `fah-work`, `fah-verify`, `fah-manage-settings`) — см. их README.
+(`fah-core`, `fah-work`, `fah-verify`, `fah-manage-settings`, `fah-shell`,
+`fah-connection`, `fah-console`, `fah-proxy`, `fah-chronicle`, `dev-oauth`) —
+см. их README.
+
+## Репозитории харнеса
+
+| Репозиторий | Роль |
+|---|---|
+| `fah-core` | ядро и диспетчер: issues/очередь, dispatch, guard/verify, publish/merge/revert, дневной цикл |
+| `fah-work` | воркер: модель-цепочка, запуск в Docker, патч артефактом, notify, test-user |
+| `fah-verify` | внешний проверяющий `external / verify` и независимый ревьюер `verify / meta-review` |
+| `fah-manage-settings` | настройка GitHub-организации (защита веток, Pages, repo-new, права App) и доверенные merge-workflow |
+| `fah-shell` | Harness² lab, A/B-инструменты и analysis-отчёты, память уроков (`extract_lesson`/`publish_lessons`) |
+| `fah-connection` | шина модулей: event-store `fah-event/v1`, реестр `modules.json`/`module.yml`, коннекторы и модули |
+| `fah-console` | веб-консоль на GitHub Pages (Vite/React/TS): дашборд, прогоны, ключи, гость-режим |
+| `fah-proxy` | Cloudflare Worker `PROXY_V1`: owner-only прокси org-level GitHub Actions variables/secrets для консоли |
+| `fah-chronicle` | публичная хроника: дневные отчёты `YYYY-MM/YYYY-MM-DD.md` и статический сайт; пишется доверенным sync, не руками |
+| `dev-oauth` | Cloudflare Worker OAuth-сервера (code-exchange `/exchange`, алиас `/token`, `/health`); бывш. `oauth-worker-tool`, deploy/секреты — owner-only |
+| `fah-docs` | эта документация: `guides/`, `runbooks/`, канон `guides/CAPABILITIES.md` |
+| `fain` | пользовательский (target) проект; не переименовывается и руками не правится |
 
 ## Разделы
 
@@ -25,6 +44,9 @@ Target-репозиторий harness; задачи и надзор — в `fah-
 | [`operations/`](operations/) | `operations.md` — ежедневные операции, инциденты, переменные состояния |
 | [`runbooks/`](runbooks/) | `operator-runbook.md` — руководство оператора (ручные шаги, «краны», секреты) |
 | [`guides/`](guides/) | гайды агентов по репозиториям и тематические руководства — полный список ниже |
+| [`scripts/`](scripts/) | `check_docs.py` — док-гигиена (ссылки, нумерация CVxx, обязательные гайды) |
+| [`tests/`](tests/) | `test_check_docs.py` — юнит-тесты `check_docs.py` |
+| [`fah.config.yml`](fah.config.yml) | identity-карта репозиториев харнеса (A-39: `owner` + `repos`) |
 
 ## Гайды
 
@@ -42,6 +64,19 @@ Target-репозиторий harness; задачи и надзор — в `fah-
 - [`agent-guide-manage-settings.md`](guides/agent-guide-manage-settings.md) —
   `fah-manage-settings`: декларативная настройка GitHub (защита веток, Pages,
   создание репозиториев), без записи кода.
+- [`agent-guide-shell.md`](guides/agent-guide-shell.md) — `fah-shell`: Q2-селектор
+  ключей `scripts/key_select.py` + `fah.config.yml`, Harness² lab
+  (`harness2_lab.sh`, workflow `harness2-lab`), A/B-отчёты и benchmark
+  (`ab_report`/`ab_compare`/`ab_benchmark`/`probe_budget`/`harness_bench`),
+  память уроков (`extract_lesson`/`publish_lessons`, workflow
+  `memory-facts`/`memory-publish`) и parity-пин в `test.yml`.
+- [`agent-guide-connection.md`](guides/agent-guide-connection.md) —
+  `fah-connection`: store-first шина модулей, event-store `fah-event/v1` и
+  карантин, durable event-store в ветке `event-store` (`telegram.yml`),
+  реестр `modules.json`/`module.yml` с внешними pinned-модулями
+  `repo@sha`, изолированное исполнение и коннекторы/модули
+  (`telegram`, `webhook-notify`, `github-issue-sync`, `hello-export`,
+  `telegram-digest`, `console`).
 
 Тематические гайды:
 
