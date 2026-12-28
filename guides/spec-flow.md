@@ -1,12 +1,14 @@
 # Как работает SPEC: от вердикта `done` до надзора от спецификации
 
-> Операторская документация. Всё ниже — по коду на 2026-12-08.
+> Операторская документация. Всё ниже — по коду на 2026-12-28 (сверено по
+> live `origin/main`).
 > Источники: `work/scripts/test_user.py`, `work/.github/workflows/test-user.yml`,
 > `fah-manage-settings/scripts/spec_merge.py`,
 > `fah-manage-settings/.github/workflows/spec-merge.yml`,
 > `core/scripts/project_report.py`, `core/scripts/daily.py`,
 > `core/scripts/repo_new.py`, `core/.github/workflows/daily.yml`.
-> Число строк в скобках — строки в этих файлах на дату черновика.
+> Число строк в скобках — строки в этих файлах на дату сверки; надёжнее искать
+> по именам функций/констант.
 
 ## Коротко (одним абзацем)
 
@@ -38,23 +40,24 @@ issue, кладёт их в `SPEC.md`, открывает PR в target-репо 
 ### 0. Откуда берутся требования (до вердикта)
 
 Точка отсчёта — **учредительное issue** проекта: `core / daily` берёт его номер
-из манифеста `core/targets/<alias>.yml` (поле `founding_issue`,
-`daily.py:707-737`; при пустом — проект пропускается, `daily.yml:190-192`).
+из манифеста `core/targets/<alias>.yml` (поле `founding_issue`;
+`enumerate_projects` в `daily.py:1585-1622`, шаг dispatch в `daily.yml:320-367`;
+при пустом — проект пропускается, `daily.yml:338-341`).
 У нового target-репо это issue создаёт `manage / repo-new`:
 `core/scripts/repo_new.py` формирует первое задание агента с лейблом
-`target:<alias>` в `fah-core` (`_first_issue`, `repo_new.py:333-391`;
-шаг `first_issue` в `plan_repo_bootstrap`). Служебные листья
-(`template=leaf`: хроника, будущие интеграции) — не target'ы: у них первое
-issue не создаётся вовсе (`repo_new.py:406-455`).
+`target:<alias>` в `fah-core` (`_first_issue`, `repo_new.py:693`;
+шаг `first_issue` в `plan_repo_bootstrap`, `repo_new.py:933`). Служебные
+листья (`template=leaf`: хроника, будущие интеграции) — не target'ы: у них
+первое issue не создаётся вовсе (`_leaf_plan`, `repo_new.py:975-987`).
 
-`requirements_source()` (`work/scripts/test_user.py:957`) выбирает источник
+`requirements_source()` (`work/scripts/test_user.py:3118`) выбирает источник
 требований для ревью:
 
 1. если передан `--spec-repo` и в нём читается `SPEC.md` (из ветки
    `--spec-branch`, по умолчанию `main`) **и учредительное issue закрыто** —
    **надзор идёт от `SPEC.md`**;
 2. иначе — от изначального issue: берётся title + body, из которого вырезан
-   служебный блок `harness-summary` (`strip_run_summary`, `test_user.py:979`).
+   служебный блок `harness-summary` (`strip_run_summary` в `work/scripts/issue_summary.py:24`).
 
 В логе прогона это видно строкой:
 
@@ -69,14 +72,15 @@ issue.
 
 ### 1. Вердикт `done`
 
-Ревьюер (`work/scripts/test_user.py:48-66`) возвращает `done | continue |
-new_tasks`. Полный вердикт публикуется комментарием в issue с маркером
-`<!-- harness-test-user v1 -->`; повтор того же текста не дублируется
-(`verdict_comment_exists`, `test_user.py:409`).
+Ревьюер (`VERDICTS`, `work/scripts/test_user.py:73`) возвращает `done |
+continue | new_tasks`. Полный вердикт публикуется комментарием в issue с
+маркером `<!-- harness-test-user v1 -->` (`VERDICT_COMMENT_MARKER`,
+`test_user.py:1658`); повтор того же текста не дублируется
+(`verdict_comment_exists`, `test_user.py:1815`).
 
 ### 2. Снимок требований (`SPEC.md`)
 
-`render_spec()` (`test_user.py:529`) собирает файл:
+`render_spec()` (`test_user.py:2062`) собирает файл:
 
 - заголовок `# SPEC: требования проекта` + преамбула («автоснимок из
   изначального ишью на момент вердикта done; расхождение = новое ишью;
@@ -88,7 +92,7 @@ new_tasks`. Полный вердикт публикуется коммента�
 
 ### 3. PR в target-репо
 
-`create_spec_pr()` (`test_user.py:554`) — самая тонкая часть:
+`create_spec_pr()` (`test_user.py:2087`) — самая тонкая часть:
 
 | Правило | Зачем (живой опыт) |
 |---|---|
@@ -101,43 +105,46 @@ new_tasks`. Полный вердикт публикуется коммента�
 Итог возвращается как dict: `branch`, `commit`, `pr`, `updated`, `skipped`,
 `reason`.
 
-**Токен для этого шага — `TARGET_TOKEN`** (`test-user.yml:92-102`): App-токен с
-`contents: write` + `pull_requests: write` **только на target-репо** (шаг
-`Target token (SPEC PR при done)`, `test-user.yml:92-102`). Если
-`TARGET_TOKEN` пуст, скрипт пишет в stderr
+**Токен для этого шага — `TARGET_TOKEN`** (`test-user.yml:131-141`, шаг
+`Target token (SPEC PR при done)` с условием `if: spec_repo != ''`): App-токен с
+`contents: write` + `pull_requests: write` **только на target-репо**. Он нужен
+при **заданном `spec_repo`** (не только «при done»). Если `TARGET_TOKEN` пуст,
+скрипт пишет в stderr
 `warning: done verdict but TARGET_TOKEN missing, spec skipped` и снимок не
-делает (`test_user.py:1163`).
+делает (`test_user.py:3809`).
 
 ### 4. Merge
 
 Авто-merge включается флагом `--merge-spec` (`test-user.yml:37-41`; в
-`core / daily` передаётся **всегда** `"true"`, `core/.github/workflows/daily.yml:202-212`).
+`core / daily` передаётся **всегда** `"true"`, `core/.github/workflows/daily.yml:320-367`).
 
 Цепочка:
 
-1. `dispatch_spec_merge()` (`test_user.py:800`) шлёт
+1. `dispatch_spec_merge()` (`test_user.py:2958`) шлёт
    `POST /repos/<owner>/fah-manage-settings/actions/workflows/spec-merge.yml/dispatches`
    с `repo` и `pr`. Ответ асинхронный: «запрос принят», не «слито».
    Токен — `MANAGE_TOKEN`: App-токен с `actions: write` **только на
-   `fah-manage-settings`** (`test-user.yml:107-116`). Без него в issue уходит
-   «merge не выполнен — нет MANAGE_TOKEN (actions:write на fah-manage-settings)».
+   `fah-manage-settings`** (`test-user.yml:146-155`, шаг `Manage token (merge
+   SPEC PR)`). Без него в issue уходит
+   «merge не выполнен — нет MANAGE_TOKEN (actions:write на fah-manage-settings)»
+   (`test_user.py:3777-3779`).
 2. `manage / spec-merge` запускает `fah-manage-settings/scripts/spec_merge.py`:
    - **guard**: PR должен менять ровно один файл из `allowed_files` (по
      умолчанию `SPEC.md`); пустой PR или лишний файл → merge запрещён
-     (`spec_merge.py:49-64`);
+     (`spec_merge.py:49-62`);
    - merge делает Admin App (`Administration: write`, обход branch protection
      разрешён только для data-файла);
    - при конфликте с main — **один** rebase-retry (`update-branch`), guard
-     перепроверяется после rebase (`spec_merge.py:171-200`);
+     перепроверяется после rebase (`spec_merge.py:171-199`);
    - если конфликт остался и автор PR — бот, PR закрывается как устаревший и
-     получает комментарий (`spec_merge.py:268-281`).
-3. `wait_pr_merged()` (`test_user.py:830`) опрашивает состояние PR каждые 10 с
+     получает комментарий (`spec_merge.py:267-281`).
+3. `wait_pr_merged()` (`test_user.py:2988`) опрашивает состояние PR каждые 10 с
    максимум 240 с: ждёт `merged` или `closed`; при таймауте возвращает
    `timeout: True`, PR остаётся открытым — мержит человек.
 
 ### 5. Комментарий в issue (что именно «надзор идёт от SPEC»)
 
-`render_spec_merge_note()` (`test_user.py:902`) публикует в issue честный
+`render_spec_merge_note()` (`test_user.py:3063`) публикует в issue честный
 статус:
 
 | Ситуация | Заголовок комментария | Итоговая строка |
@@ -158,9 +165,11 @@ base-ветки target-репо (`requirements_source`, шаг 0) **только
 переключает.
 
 Если расхождение найдено, тест-юзер создаёт **новую** задачу
-(`harness:backlog` + `target:<alias>` + саб-ишью родителя, `test_user.py:1083-1112`),
-а не правит `SPEC.md`. Родитель при этом переоткрывается, если он был закрыт
-(`reopen_parent_for_child`, `test_user.py:860`).
+(`harness:backlog` + `target:<alias>` + саб-ишью родителя,
+`queued_task_labels`, `test_user.py:2235`; создание задачи —
+`create_task_issue`, `test_user.py:3493`), а не правит `SPEC.md`. Родитель
+при этом переоткрывается, если он был закрыт (`reopen_parent_for_child`,
+`test_user.py:3018`).
 
 ## Что видно человеку
 
@@ -176,16 +185,17 @@ base-ветки target-репо (`requirements_source`, шаг 0) **только
 
 **В дневнике `fah-core#15`:**
 
-- секция «Тестирующий юзер» дневного дайджеста (`core/scripts/daily.py:689-703`)
-  — читается по маркеру `<!-- test-user:verdict -->` (`daily.py:65`, разбор —
-  `daily.py:205`); в ней видно проект, вердикт, число расхождений, число новых
-  задач и дату. **Состояния SPEC-PR в
-  дайджесте нет** — оно видно только в issue;
+- секция «Тестирующий юзер» дневного дайджеста (`render_digest`,
+  `core/scripts/daily.py:1558-1577`) — читается по маркеру
+  `<!-- test-user:verdict -->` (`TEST_USER_MARKER`, `daily.py:96`; разбор —
+  `parse_test_user_fields`, `daily.py:371`; сбор — `collect_test_user_verdicts`,
+  `daily.py:399`); в ней видно проект, вердикт, число расхождений, число новых
+  задач и дату. **Состояния SPEC-PR в дайджесте нет** — оно видно только в issue;
 - проектный отчёт P2.9 (`core/scripts/project_report.py`): «Итог:» по проекту,
   таблица слитых PR (PR → задача → merge sha) и цитата последнего вердикта.
   Номер задачи берётся из имени ветки PR: `harness/issue-N…` — кодовый PR,
-  `harness/spec-N` — снимок SPEC (`project_report.py:64-71`, регекс
-  `core/tests/test_project_report.py`);
+  `harness/spec-N` — снимок SPEC (`BRANCH_ISSUE_RE`, `project_report.py:93`,
+  регекс `core/tests/test_project_report.py`);
 - отчёт публикуется в дневник, только если текст изменился
   (`--comment-if-changed`).
 
@@ -221,17 +231,16 @@ base-ветки target-репо (`requirements_source`, шаг 0) **только
 
 ## Расхождения план↔код (не чинить здесь — зафиксировать)
 
-1. **Живая проверка после аудита CV118 не выполнена.** План и `CAPABILITIES.md`
-   (CV118) считают жизненный цикл SPEC PARTIAL: правки 2026-12-08 (пересборка
-   ветки от base, честный комментарий, привязка кодовых PR к задаче в
-   P2.9) ещё не прогонялись вживую. Последнее живое подтверждение в плане —
-   `run 47300154784` → PR #13 → `manage / spec-merge` (run `47300308099`) →
-   `merged: true`, это **до** аудита.
+1. ~~**Живая проверка после аудита CV118 не выполнена.**~~ **Снято:**
+   `CAPABILITIES.md` уже фиксирует CV118 как OK (живой прогон `work /
+   lessons-extract` run `47855353663`, PR `harness-work#6` merged,
+   `EXPERIENCE.md` в том же PR); CV129 и CV145 — тоже OK живыми прогонами.
 2. **«Ишью закрывается» — не один шаг.** Комментарий в коде
-   (`test_user.py:1114`) говорит «ишью закрывается оператором/пайплайном»:
+   (`test_user.py:3762`, ныне «ишью закрывается оператором/пайплайном»):
    сам тест-юзер issue не закрывает, закрытие делает `core/publish` после
-   merge (`core/publish/run.py:434-450`, лейбл `harness:done`). Плановые
-   формулировки «вердикт done → ишью закрыт» читаются как один переход.
+   merge (`core/publish/run.py:1175-1199`, лейбл `harness:done` и
+   `close_issue`). Плановые формулировки «вердикт done → ишью закрыт»
+   читаются как один переход.
 3. **Ручной `work / test-user` без `merge_spec=true` оставит SPEC-PR
    висящим.** У workflow input `merge_spec` по умолчанию `false`
    (`test-user.yml:37-41`); `true` передаёт только `core / daily`. В планах
@@ -246,10 +255,11 @@ base-ветки target-репо (`requirements_source`, шаг 0) **только
    `main`; ручной запуск без `--spec-branch` возьмёт `main`
    (`test-user.yml:27-31`). Для проекта на не-`main` это расхождение
    источников.
-6. **Второй App.** Ревьюер/merger мета-правок использует `MANAGE_APP_ID` в
-   `fah-manage-settings`, а `verify/README.md:135` говорит про App
-   `free-autonomy-harness-bot` с `Checks: write` — два разных App, формулировки
-   легко перепутать при выдаче прав.
+6. **Третий App (ревьюер).** `fah-manage-settings` использует `MANAGE_APP_ID`
+   (Admin App, merger) и `REVIEWER_APP_ID` (App ревьюера; `REVIEWER_APP_ID !=
+   MANAGE_APP_ID`); `fah-verify` выпускает токен по `REVIEWER_APP_ID` и
+   сверяет его id с `EXPECTED_REVIEWER_APP_ID` (vars). Это отдельный App от
+   `free-autonomy-harness-bot` — при выдаче прав легко перепутать.
 7. ~~**Мелочь в коде:** `create_spec_pr()` принимает `token`, но не использует его.~~
    **Снято:** сигнатура больше не содержит `token`
    (`create_spec_pr(gh, *, target_repo, base_branch, spec_content, source_issue)`),

@@ -32,8 +32,13 @@ Issue в очереди → Диспетчер → work/agent → Агент и 
 
 В open issue доступны команды от доверенного пользователя (OWNER/MEMBER/
 COLLABORATOR/CONTRIBUTOR): `/harness run` или `/harness start`, `/harness retry`,
-`/harness continue`, `/harness publish`. Команда применяет соответствующий label и
-сразу выполняет обычный dispatch. Обычные комментарии ничего не запускают;
+`/harness continue`, `/harness publish`, `/harness give-up <причина>`.
+Команда применяет соответствующий label и сразу выполняет обычный dispatch.
+`/harness give-up <причина>` — префиксная команда: причина обязательна
+(пустая — отказ без единого лейбла/мутации), переводит issue в терминальный
+`harness:give-up` (подробности — `scripts/dispatch.py:command_from_comment`,
+`scripts/give_up.py`, ручной workflow `core / give-up`, требующий актора
+`HARNESS_OPERATOR`, не-бота). Обычные комментарии ничего не запускают;
 комментарии ботов (включая progress/state/notify) отфильтрованы и не образуют
 цикл. Команды не обходят active/blocked/done и проверки автора issue.
 
@@ -75,8 +80,8 @@ issue. Summary меняет только `body`; `issues:edited` не запус
 - Проверить usage/стоимость: `python scripts/usage.py --dir <artifact>`.
 - Убедиться, что dispatch не пропускает cron (история `core / dispatch`).
 - Без человека также идут `core / chronicle` (часовой cron + `workflow_run`
-  после daily/publish, свой PR мержится сам) и `core / issues-cleanup`
-  (см. ниже).
+  после daily/publish, свой PR мержится после `premerge_gate` на exact head
+  SHA) и `core / issues-cleanup` (см. ниже).
 - Права Admin App: `manage / app-permissions` (cron 05:17 UTC + ручной) сам
   снимает факт и пишет отчёт в дневник — если в отчёте «не хватает прав»,
   новое право выдаётся в UI GitHub руками, но **спрашивать владельца не
@@ -121,8 +126,10 @@ Umbrella-ишью проекта (`founding_issue` из `targets/<alias>.yml`) �
   событиям issue с блоком «Сделано/Проверено/Осталось», плюс провалы и вердикты
   тест-юзера; фонового шума (прогоны Actions, дайджест, health) нет. Запуск:
   cron `17 * * * *` + `workflow_run` после `core / daily` и `core / publish`;
-  `sync --merge` мержит свой PR сам (CV121). A6-аудит — автоматически в файле
-  дня и карточке сайта (CV134).
+  `sync --merge` мержит свой PR только после `premerge_gate`
+  (`scripts/premerge_gate.py`, свежий `meta-review` на exact head SHA; без
+  gate-evidence PR остаётся открытым) (CV121). A6-аудит — автоматически в
+  файле дня и карточке сайта (CV134).
 - `core / issues-cleanup` (CV133) — харнес сам закрывает хлам в ishью:
   A/B-эксперименты (маркер `<!-- ab-pair: -->`) по возрасту от `created_at`
   (не от `updated_at` — resume его обновляет), `harness:failed` и
@@ -138,14 +145,19 @@ Umbrella-ишью проекта (`founding_issue` из `targets/<alias>.yml`) �
 | `core / dispatch` | запустить очередь вне cron |
 | `core / publish` | повторить публикацию artifact (target, issue, run_id, work_repo, при необходимости `force_merge=true`) |
 | `core / resume` | снять pause, сбросить failures, вернуть открытые failed/blocked в очередь |
+| `core / give-up` | ручной operator trigger терминального `harness:give-up` (`issue`, `reason`, опционально `expected_head_sha`); только актор `HARNESS_OPERATOR` (не-бот), причина обязательна; вызывает `scripts/give_up.py` |
+| `core / target-register` | зарегистрировать target после создания репо: PR с `targets/<alias>.yml` + repo variable-мост `HARNESS_TARGET_<ALIAS>`; `mode=register|reconcile-renames` |
 | `core / daily` | дневной цикл вне cron (дайджест, проектный отчёт, тест-юзер, продвижение backlog, wake dispatch); `diary_issue`, `dispatch_test_user`; ручная гигиена — `archive_days=N` сворачивает старые/повторные отчёты через `minimizeComment` (пусто = не архивировать; вердикты и state/progress не трогаются) |
-| `core / chronicle` | обновить хронику вне расписания (v2: факты по репо → дни, без шума; cron ежечасно + `workflow_run` после `core / daily`/`core / publish`; свой PR в `fah-chronicle` мержится сам через `sync --merge`) |
+| `core / chronicle` | обновить хронику вне расписания (v2: факты по репо → дни, без шума; cron ежечасно + `workflow_run` после `core / daily`/`core / publish`; свой PR в `fah-chronicle` мержится через `sync --merge` только после `premerge_gate`) |
 | `core / issues-cleanup` | ручная гигиена ishью (A/B-эксперименты по возрасту от `created_at`, `harness:failed`/`harness:dry-run` по давности, сироты удалённых target-репо); `--dry-run` печатает план без изменений |
 | `core / state` | аварийно обновить state/план issue (обычный конвейер пишет state сам) |
 | `core / selftest` | тесты, config check, guard dry-run |
 | `core / scaffold` | доверенная доставка Pages workflow в target (на пустом репо без `package.json` fail-closed) |
 | `work / agent` | ручной прогон агента; `memory_mode=baseline|shadow|playbook|retrieved|full` для A/B (P1.3) |
-| `work / check-models` | preflight (5-минутный API preflight) или `full` (полный smoke маршрута через Hermes-образ, проверяет вызов, транскрипт и откат на legacy); можно выбрать один маршрут |
+| `work / task-runner` | reusable-агентский прогон по одному JSON task-spec (`task_spec_json`/`spec_artifact`); используется issue-, PR-fix- и meta-review-контуром |
+| `work / review-fix` | review-fix прогон на ветке PR без issue (`mode=validate|run`; `run` делегирует в `work / task-runner`) |
+| `work / provider-smoke` | auth-only smoke внешних провайдеров FreeLLMAPI (14 провайдеров из `scripts/provider_smoke.py`, `mode=matrix|all`, `providers` CSV); проверяет только приём секрета, без chat |
+| `work / check-models` | preflight (5-минутный API preflight) или `full` (полный smoke маршрута через Hermes-образ, проверяет вызов, транскрипт и откат на legacy); список маршрутов — `route_names()` из всех `scripts/model_chain*.json` (включая `model_chain.freellmapi.json`), можно выбрать один маршрут |
 | `work / test-user` | ручное ревью живого проекта тест-юзером (`live_url`, `issue`, `spec_repo`, `target_alias`, `diary_issue`) |
 | `work / cost-report` | пересчитать и приклеить usage существующего прогона в state-комментарий |
 | `work / lessons-extract` | извлечь урок(и) из артефакта прогона `work / agent` (`run_id`) и открыть PR со снапшотом памяти + `EXPERIENCE.md` (CV130, P-H2.4) |
@@ -153,6 +165,13 @@ Umbrella-ишью проекта (`founding_issue` из `targets/<alias>.yml`) �
 | `manage / app-permissions` | самопроверка прав Admin App и отчёт в дневник |
 | `manage / repo-new` | создать/удалить target-репо (`mode=test|create|delete`, `template=vite`); боевое issue создаётся в `fah-core`. Служебный лист: `template=leaf` — public + auto_init + Pages «Deploy from a branch», без target-обвязки (CV123) |
 | `manage / spec-merge` | доверенный merge SPEC PR (только data-файл `SPEC.md`) |
+| `manage / kernel-merge` | доверенный merge kernel PR в `fah-core` после зелёного `meta-review` от App ревьюера и всех гейтов (fallback при недоступности контура) |
+| `manage / harness-edit-merge` | доверенный merge meta-edit PR (`harness:meta-edit`) после `meta-review` от App ревьюера |
+| `manage / manual-dev-merge` | узкий trusted merge замороженных manual-dev каналов (`channel_id`, `expected_head_sha`, `lane`): fresh meta-review + native check на exact SHA |
+| `manage / merge-train` | находит готовые manual-dev каналы и диспатчит `manual-dev-merge` по свободным полосам; сам не мержит (dry_run по умолчанию вручную) |
+| `manage / auto-channel` | при `HARNESS_AUTO_CHANNELS=1` доводит план merge-train до policy-PR канала (после завершения `manage / merge-train`) |
+| `manage / channel-cleanup` | выключает enabled-каналы merged/closed PR: cron ежедневно; ручной запуск — только dry-run, реальный PR при `dry_run=false` |
+| `manage / config-sync` | разносит каноническую identity-карту из `fah.config.yml` PR'ами в остальные репо (push/main + ручной dry-run) |
 | `external / verify` (в `fah-verify`) | вручную перепроверить патч; нужен target, target_repo, work_repo, run_id, head_sha; `verify-ref` — уже запушенный head |
 
 Повтор publish вручную (UI: Actions → `core / publish` → Run workflow,
@@ -223,7 +242,9 @@ GH_TOKEN=... python scripts/notify.py \
 - `HARNESS_CHAIN_BUDGET_SECONDS` (work; в `run_chain.py` default 0, значение
   передаёт workflow: `(лимит job − 20 минут запаса) × 60` = 20400 с при 360
   минутах) — общий бюджет цепочки (chain v2; число маршрутов и timeout'ы — из
-  `model_chain.json`, снимок 2026-12-22 — 4 маршрута); при исчерпании
+  `model_chain.json`): снимок `fah-work` main 2026-12-28 — 1 активный маршрут
+  `nemotron-super-vl-nvidia` (3300 с), отдельно `model_chain.freellmapi.json`
+  (`freellmapi-auto`, 3300 с) для opt-in `llm: freellmapi`; при исчерпании
   цепочка останавливается мягко **до** следующего маршрута, и накопленная
   работа уходит в partial, а не в /dev/null.
 
@@ -255,7 +276,11 @@ Verification-only задача (агент ничего не менял, но `f
 `core / state` затёр summary. Теперь отчёт агента виден в самом issue, а
 cost-хвост сохраняется при обновлении state.
 
-## Осталось (обновлено 2026-12-09)
+## Осталось (обновлено 2026-12-09; историческая запись, актуальный статус — CAPABILITIES.md)
+
+> Пример: CV128/CV129/CV131, перечисленные ниже, уже закрыты живыми
+> прогонами (CV129 — 2026-12-10, CV131 — 2026-12-10, см. `CAPABILITIES.md`);
+> запись сохранена как история на дату.
 
 - P1.4: память (retrieved) **выключена** по вердикту владельца 2026-12-09 —
   A/B продолжается до **≥50 пар** на реальных проектах (`fain`), пара — одна

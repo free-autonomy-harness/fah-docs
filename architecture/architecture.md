@@ -16,22 +16,39 @@
   репозиторий с write/merge. **Все issues, очередь, саб-ишью и дневник живут
   здесь.**
 - `fah-manage-settings` — отдельный Admin App для protection/Pages/создания репо;
-  кода агента не получает и не пишет.
-- `fah-verify` — независимый внешний проверяющий `external/verify`.
-- target (прод — `fain`; `sandbox`/`lab` удалены 2026-12-09, их манифесты
-  архивные `enabled: false`) — код, PR и `SPEC.md`; локальных harness-issues
-  там быть не должно.
+  кода агента не получает и не пишет. Здесь же доверенные контуры merge:
+  `manage / kernel-merge`, `manage / harness-edit-merge`,
+  `manage / spec-merge`, `manage / manual-dev-merge`.
+- `fah-verify` — независимый внешний проверяющий `external/verify` и
+  `verify / meta-review`.
+- `fah-shell` — Python/bash-оболочка рекурсии и анализа вокруг harness
+  (Harness², `ab_report`, `probe_budget`, `candidate_report`), не target-код
+  агента; задачи и надзор — в `fah-core` (`target:fah-shell`).
+- `fah-docs` — документация harness (этот репозиторий).
+- target (прод — `fain`, `console` (`fah-console`); `sandbox`/`lab` удалены
+  2026-12-09, их манифесты архивные `enabled: false`) — код, PR и `SPEC.md`;
+  локальных harness-issues там быть не должно.
 - служебный лист `fah-chronicle` — не target: создаётся `manage / repo-new`
   с `template=leaf` (public + `auto_init` + Pages «Deploy from a branch», без
   первого issue/манифеста — CV123), `homepage` = Pages URL (CV124); пишет в
-  него только доверенные PR из `fah-core`.
+  него только доверенные PR из `fah-core`. Отдельные target-листы с
+  манифестами: `fah-proxy` (owner-only Cloudflare Worker прокси org
+  variables/secrets, PROXY_V1) и `oauth-worker-tool` (`dev-oauth`, серверный
+  Cloudflare Worker для OAuth).
 - `fah-connection` — шина подключаемых модулей; она не является target и не
   получает агентский write-доступ.
 
 ## Цепочка
 
-1. `core/dispatch` (cron 15m, manual, `issues:labeled` для task/continue/publish
-   или доверенная команда `/harness …` в issue):
+1. `core/dispatch` (cron 15m, manual, `issues: [opened, labeled, closed]`
+   — `opened` будит dispatch даже для полностью unlabelled intake, `closed`
+   освобождает слот и будит следующую задачу; `issue_comment` — доверенная
+   команда `/harness …` в issue; `repository_dispatch: [review-fix,
+   merge-failure]` от merger'а):
+   - перед `scripts/dispatch.py` шаг `Intake untriaged`
+     (`scripts/intake_untriaged.py`) выдаёт стартовый `harness:task`
+     доверенному автору или `harness:backlog` доверенному боту у open issue
+     без `harness:*`/`target:*`; ошибка intake не блокирует dispatch;
    - проверяет `HARNESS_PAUSED` (если `true` — выход без обработки issue);
    - не запускает второй прогон, если есть `harness:active`;
    - берёт старейшую (по `created_at`) `harness:task` или `harness:continue`, ставит `harness:active`; саб-ишью тест-юзера продвигаются в `harness:task` немедленно (P4.8, CV135), дневной кап — только для новых идей daily;
@@ -147,8 +164,8 @@
 Актуальные ID и порядок chain находятся в `work/scripts/model_chain.json`. Для
 расчёта core watchdog используются маршруты chain v2 из этого файла (решение
 владельца 2026-12-07 — по убыванию способностей в кодинге); снимок live
-`fah-work` main на 2026-12-23 — один активный маршрут (запись `subq` в файле
-спящая, ключей нет):
+`fah-work` main на 2026-12-28 — один активный маршрут (SubQ в `model_chain.json`
+нет; SubQ-ключи используются отдельно ревьюером/саб-агентом, не цепочкой):
 
 | Маршрут | Model call timeout |
 |---|---:|
@@ -264,8 +281,10 @@ repo variable `HARNESS_WORK_REPO`; вход — `lesson_id`, `component` и ли
   шума (прогоны Actions, дайджест, health, dispatch-кики) нет вообще —
   App-токен хроники не просит `actions: read`. Автономный режим (CV121):
   часовой cron + `workflow_run` после `core / daily` и `core / publish`;
-  `sync --merge` мержит свой PR сам. A6-аудит встраивается автоматически
-  (секция файла дня + карточка сайта, CV134).
+  `sync --merge` мержит свой PR только после общего `premerge_gate`
+  (`scripts/premerge_gate.py`) на exact head SHA (свежий `meta-review` от App
+  ревьюера); без gate-evidence PR остаётся открытым. A6-аудит встраивается
+  автоматически (секция файла дня + карточка сайта, CV134).
 - **Интеграции** подключаются динамически через `fah-connection`:
   `repository_dispatch` `harness-event` из `work / notify` и `core / daily` →
   коннекторы (Telegram и др.), fail-soft; падение интеграции не влияет на цикл
@@ -277,15 +296,30 @@ repo variable `HARNESS_WORK_REPO`; вход — `lesson_id`, `component` и ли
   комментарий-причина + `harness:archive`; дневник и активные не трогаются.
 - **Аудит A6** (CV134): `core/scripts/audit_autonomy.py` — 7 дней дневника,
   0 cap-нарушений и 0 kernel-push вне PR (PASS 2026-12-09, `audit-autonomy.md`).
+- **Manual-dev контур** (`fah-manage-settings`): каналы описаны в
+  `manual-dev-channels.yml`; `manage / merge-train` находит готовые каналы и
+  диспатчит `manage / manual-dev-merge` (свой merge не делает),
+  `manage / auto-channel` готовит policy-PR для merge-ready PR при
+  `HARNESS_AUTO_CHANNELS=1`, `manage / channel-cleanup` ежедневно выключает
+  каналы merged/closed PR (dry-run по умолчанию вручную), `manage / config-sync`
+  разносит каноническую identity-карту из `fah.config.yml` PR'ами в остальные
+  репо. Все merge-пути проходят общий `scripts/premerge_gate.py` на exact
+  head SHA; `manage / harness-edit-merge` сливает meta-edit PR после
+  `meta-review` от App ревьюера.
 
 ## Границы
 
 - Патч применяется в чистый clone на base SHA; рабочее дерево агента копируется
   без `.git`.
-- `guard/`, `verify/`, `publish/`, `.github/`, `targets/`, dispatch/publish scripts,
-  `scripts/common.py` — kernel core: PR → независимый AI-review → доверенный
-  merger. Ручной approve — fallback только при недоступности contour или
-  `HARNESS_KERNEL_AUTO_MERGE=false`.
+- Kernel core — пути из `targets/core.yml` (`kernel_paths`): `guard/`,
+  `verify/`, `publish/`, `.github/`, `targets/`, `scripts/common.py`,
+  `scripts/premerge_gate.py`, `scripts/dispatch.py`, `scripts/notify.py`,
+  `scripts/resume.py`, `scripts/usage.py`, `scripts/bootstrap_labels.py`,
+  `scripts/check_config.py`, `scripts/verify_pr.py`. Immune-пути
+  (`immune_paths`): `manage-settings/`, `verify/` — их нельзя менять обычным
+  publish/revert PR. Kernel PR → независимый AI-review → доверенный merger
+  (`manage / kernel-merge`). Ручной approve — fallback только при
+  недоступности contour или `HARNESS_KERNEL_AUTO_MERGE=false`.
 - Остальной core (docs, tests, helpers) может мержиться автоматически.
 - Verify всегда берёт манифест из base-версии core, не из патча.
 

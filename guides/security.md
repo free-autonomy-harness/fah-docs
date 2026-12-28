@@ -4,15 +4,28 @@
 
 - GitHub App `free-autonomy-harness-bot`, не PAT. Токены downscope по job через
   `actions/create-github-app-token`.
+- Второй App — Admin App `free-autonomy-harness-settings` (branch
+  protection/Pages/создание репо и доверенные merge'и `manage / *`), третий —
+  отдельный App ревьюера (`REVIEWER_APP_ID` в `fah-verify`, сверяется с
+  `EXPECTED_REVIEWER_APP_ID`; `REVIEWER_APP_ID != MANAGE_APP_ID`, fallback на
+  `APP_ID` запрещён). Файл-источник прав Admin App —
+  `fah-manage-settings/bootstrap/app-manifest.yml`.
 - `work/agent`: `contents:read`; контейнер не получает GitHub-токен.
 - `work/notify`: dispatch `core/publish` + kick `core/dispatch` + `harness-event` в `fah-connection`.
-- `core/publish`: единственный write/merge.
+- `core/publish`: единственный write/merge (обычный publish), доверенные
+  kernel/manual-dev merge'и — через `manage / *` (Admin App).
 - Branch protection: PR + `harness/verify` + `external/verify` + родной CI + squash,
   direct push запрещён. Внешний проверяющий живёт в отдельном `fah-verify`.
-- App permissions: Contents RW, PR RW, Issues RW, Statuses RW, Checks RW,
-  Actions RW, Secrets RW, Variables RW (переменные Actions `HARNESS_*` идут под
-  отдельным правом `Variables`, не под `Actions` и не под `Secrets`),
-  Workflows RW (для kernel PR), Metadata R.
+- App permissions:
+  - `free-autonomy-harness-bot`: Contents RW, PR RW, Issues RW, Statuses RW,
+    Checks RW, Actions RW, Secrets RW, Variables RW (переменные Actions
+    `HARNESS_*` идут под отдельным правом `Variables`, не под `Actions` и не
+    под `Secrets`), Workflows RW (для kernel PR), Metadata R.
+  - Admin App `free-autonomy-harness-settings` (`bootstrap/app-manifest.yml`):
+    `administration`, `contents`, `issues`, `pages`, `variables`, `workflows` —
+    write; `pull_requests` — write; `actions` — write; `checks: read`,
+    `statuses: read`, `metadata: read`; секреты в манифесте отсутствуют
+    (значения — только в GitHub Secrets/UI).
 
 ## Кто может запускать агента
 
@@ -47,8 +60,10 @@
   - deny клиентских секретов в добавленных строках: `import.meta.env.*KEY`,
     `VITE_*_KEY/TOKEN/SECRET`, `process.env.*KEY` и т.п.;
   - tests/deps только с `allow-tests`/`allow-deps` (tests в core разрешены);
-    для sandbox `allow-deps`/`allow-assets` приходят из `auto_labels` манифеста
-    и не требуют ручного лейбла (лимиты и скан секретов сохраняются).
+    для target'ов `allow-deps`/`allow-tests`/`allow-assets` приходят из
+    `auto_labels` манифеста (например `fain` — `allow-assets`/`allow-tests`,
+    `console` — `allow-deps`/`allow-tests`) и не требуют ручного лейбла
+    (лимиты и скан секретов сохраняются).
     Отказ только из-за нехватки этих лейблов — мягкий: issue получает
     `harness:needs-labels` и комментарий с `run_id` для повтора publish,
     счётчик ошибок и `HARNESS_PAUSED` не трогаются;
@@ -75,9 +90,18 @@
   настраивает iptables/ip6tables: default DROP OUTPUT (IPv4 и IPv6), разрешены
   только ESTABLISHED/RELATED, loopback, DNS (UDP/TCP 53), HTTP (80) и HTTPS (443)
   к API провайдеров и источникам легальных ассетов:
-  - NVIDIA NIM: `integrate.api.nvidia.com` (все модели идут сюда)
-  Плюс `models.dev` (метаданные провайдеров), `registry.npmjs.org`,
-  `pypi.org`, `files.pythonhosted.org` для зависимостей.
+  - NVIDIA NIM: `integrate.api.nvidia.com` (nvidia-маршруты идут сюда);
+  - `ALWAYS_ALLOWED`: `models.dev` (метаданные провайдеров),
+    `registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`,
+    `raw.githubusercontent.com`, `upload.wikimedia.org`,
+    `images.unsplash.com` (легальные ассеты с лицензией, `allow-assets`);
+  - при заданном `HERMES_BASE_URL` (freellmapi/прямой провайдер) разрешён
+    ровно `host:port` из него (loopback-хосты allow-правила не добавляют;
+    DNS уже разрешён).
+- Ключи моделей: `agent.yml`/`run_chain.py` читают также `MISTRAL_API_KEY_1`
+  (прямой провайдер `mistral`, endpoint `api.mistral.ai`) и `SUBQ_API_KEY`
+  (прямой провайдер `subq`); ключ по-прежнему передаётся только в контейнер
+  своего маршрута.
 
 ## Проверки
 
