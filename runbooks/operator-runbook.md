@@ -246,11 +246,15 @@ merge не пройдёт, а не пройдёт «тихо». **Обновле
     fah-manage-settings) — minimax на kernel PR `fah-core#59` дважды дал unavailable
     (finish_reason=length при max_tokens 8192, затем read timeout при 16384);
     max_tokens в `meta_review` поднят до 16384 (verify@`1148016`).
-2. **`REVIEWER_APP_ID`** — необязательный секрет в `fah-manage-settings`: числовой
-   ID GitHub App ревьюера; по умолчанию берётся из org `APP_ID` (основной
-   бот). Merger аутентифицирует вердикт по App id и отклоняет чужие check
-   runs; ID должен отличаться от `MANAGE_APP_ID`
-   (`fah-manage-settings/.github/workflows/harness-edit-merge.yml`).
+2. **`REVIEWER_APP_ID`** — обязательный секрет в `fah-manage-settings`: числовой
+   ID GitHub App ревьюера. Fallback на org `APP_ID` запрещён: preflight
+   merger'а без секрета падает fail-closed, а `verify / meta-review` сверяет
+   id ревьюера с `vars.EXPECTED_REVIEWER_APP_ID`
+   (`fah-manage-settings/.github/workflows/harness-edit-merge.yml`, шаг
+   «Preflight reviewer App id»; `fah-verify/.github/workflows/meta-review.yml`,
+   шаг «Preflight reviewer App identity»). Merger аутентифицирует вердикт по
+   App id и отклоняет чужие check
+   runs; ID должен отличаться от `MANAGE_APP_ID`.
 3. **`HARNESS_OPERATOR`** — переменная репозитория `fah-manage-settings` или org;
    значение — GitHub-логин владельца (в публичных доках конкретный логин не
    публикуется). **Права основного бота
@@ -1004,7 +1008,9 @@ parts, тот же effective лимит).
   `HARNESS_DRY_RUN` (только A/B issue). `core / resume` сбрасывает
   `HARNESS_DRY_RUN` и снимает per-issue лейбл у возвращённых задач, но не
   `HARNESS_DRY_RUN_ALL`.
-- Для Harness² нужны `HARNESS_OPERATOR` и права App (`REVIEW_API_KEY`/`REVIEWER_APP_ID` закрыты fallback'ом на org-секреты); для fain секреты необязательны.
+- Для Harness² нужны `HARNESS_OPERATOR`, обязательный секрет `REVIEWER_APP_ID`
+  (fallback на org `APP_ID` запрещён, fail-closed) и права App; ключ ревьюера —
+  через `review.key_chain`; для fain секреты необязательны.
 - Память оставляем, но retrieved по умолчанию выключен до расширенного A/B минимум на 10 парах.
 
 
@@ -1069,8 +1075,8 @@ UI-щелчок), где это настраивается, кто это дел
 | 5 | Org-секреты `APP_ID` + `APP_PRIVATE_KEY` (fah-core/fah-work/fah-verify) и ротация ключа | GitHub App → Generate private key → `gh secret set APP_PRIVATE_KEY < key.pem --org OWNER --repos …`; имена org-level, видимость All repositories | владелец | App-токены dispatch/publish/verify | API-невозможно | Заведены (bootstrap). Приватный ключ отдаёт только UI GitHub; значения в доках не хранятся |
 | 6 | Org-секреты `MANAGE_APP_ID` + `MANAGE_APP_PRIVATE_KEY` (fah-manage-settings) и ротация | `fah-manage-settings/README.md` шаг 3: App по манифесту → `.pem` → `gh secret set …` | владелец | Admin App: merger, settings, repo-new | API-невозможно | Заведены; App установлен, installation id не публикуется |
 | 7 | Org-секрет `NVIDIA_API_KEY` (selected: fah-work, fah-verify, fah-core) и ротация | Settings → Secrets → Actions (org или fah-work) | владелец | модель агента, `meta-review`, LLM-triage в `core / dispatch` | API-невозможно | fah-work/fah-verify работают; fah-core обязан быть в selected для triage; выдача core владельцем 2026-12-11 |
-| 8 | `REVIEW_API_KEY` (fah-verify) | — | владелец | отдельный ключ ревьюера | сделано | Не нужен: workflow берёт org `NVIDIA_API_KEY`, если секрета нет (2026-12-08). Отдельный секрет перекрывает fallback |
-| 9 | `REVIEWER_APP_ID` (fah-manage-settings) | — | владелец | числовой ID App ревьюера | сделано | Не нужен: fallback org `APP_ID`; merger fail-closed сверяет ID с `MANAGE_APP_ID` (2026-12-08, CV122) |
+| 8 | `REVIEW_API_KEY` (fah-verify) | — | владелец | явный override ключа ревьюера | сделано | Не нужен по умолчанию: ключ ревьюера берёт декларативная цепочка `review.key_chain` (`nvidia_key.py --chain review`; Q2: `VERIFY_NVIDIA_API_KEY` / чётные `NVIDIA_API_KEY_2..16`); явный `REVIEW_API_KEY` — только override; org `NVIDIA_API_KEY` (Q1) не подставляется (`fah-verify/.github/workflows/meta-review.yml`, шаг «Select reviewer key (declarative chain)») |
+| 9 | `REVIEWER_APP_ID` (fah-manage-settings) | — | владелец | числовой ID App ревьюера | сделано | Обязателен: fallback на org `APP_ID` запрещён, preflight merger'а падает fail-closed без секрета; merger сверяет ID с `MANAGE_APP_ID` (CV122), а `verify / meta-review` требует `vars.EXPECTED_REVIEWER_APP_ID` (`fah-manage-settings/.github/workflows/harness-edit-merge.yml`; `fah-verify/.github/workflows/meta-review.yml`) |
 | 10 | Org-секрет `KIWI_API_KEY_1`: перевыпустить upstream-ключ в llm.kiwi и заменить | chat.llm.kiwi → новый ключ → org Settings → Secrets and variables → Actions → обновить `KIWI_API_KEY_1` | владелец | `provider-smoke providers=kiwi` и kiwi-маршруты | API-невозможно | 2026-12-17: HTTP 403 `auth_failed` стабильно с 2026-12-14 (run `49999774362`); код-фикс не нужен |
 | 11 | Org-секреты провайдеров `*_API_KEY_1..N` и `HARNESS_KEY_SLOTS` | org Settings → Secrets → Actions; Variables → `HARNESS_KEY_SLOTS` | владелец | параллельные слоты (1 ключ = 1 слот) и provider-smoke | API-невозможно | Сейчас `HARNESS_KEY_SLOTS=1` (`fah-manage-settings/harness.yml`, scope fah-work). Не включать N без N реальных ключей |
 | 12 | Environment `memory-publish` в fah-shell: branch policy только `main`, reviewers, секреты `APP_ID`/`APP_PRIVATE_KEY` на уровне environment | fah-shell → Settings → Environments → `memory-publish` | владелец | безопасный dispatch `memory-publish.yml` (доверенная публикация памяти) | API-невозможно | Pending (T24; `SHELL_MEMORY_HARDENING.md` §2). Environment-настройки задаёт только владелец (`LAWS` L5) |
@@ -1209,10 +1215,11 @@ UI-щелчок), где это настраивается, кто это дел
 
 ### Секреты
 
-- [x] **сделано** — использование секретов: workflow читают org-секреты сами
-  (fallback `REVIEW_API_KEY` ← `NVIDIA_API_KEY`, `REVIEWER_APP_ID` ←
-  `APP_ID`, 2026-12-08) — отдельные репо-секреты для Harness² заводить не
-  нужно.
+- [x] **сделано** — использование секретов: workflow читают org-секреты сами;
+  `REVIEWER_APP_ID` — обязателен (fallback на `APP_ID` запрещён, preflight
+  merger'а fail-closed), ключ ревьюера — декларативная цепочка
+  `review.key_chain` (`nvidia_key.py --chain review`), явный `REVIEW_API_KEY`
+  — только override — отдельные репо-секреты для Harness² заводить не нужно.
 - [ ] **API-невозможно** — заведение и ротация секретов (`APP_ID` +
   `APP_PRIVATE_KEY`, `NVIDIA_API_KEY`, `MANAGE_APP_ID` +
   `MANAGE_APP_PRIVATE_KEY`): значения выдаёт GitHub/провайдер моделей в UI
