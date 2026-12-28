@@ -145,6 +145,33 @@ mismatch или ошибка → fail; в лог попадает только m
 `Pull requests: write` (запись в pull requests нужна для комментария с
 вердиктом; запись в issues не нужна).
 
+### Harness² meta-review (review.harness2)
+
+Схема «N кандидатов параллельно + assembler» для meta-review (план
+fah-verify#77), декларативная и выключенная по умолчанию:
+
+- `fah.config.yml` → `review.harness2` (fah-verify#79, merged 2026-12-27):
+  `enabled: false` (включение — осознанное действие владельца),
+  `candidates: 2`, `min_candidates: 1`, `candidate_streams: [1, 2]`,
+  `assembler_stream: 3` (отдельный поток, не входит в кандидаты),
+  `strategies: [focused, adversarial]`, `memory_modes: [retrieved, baseline]`,
+  `assembler_reserve_seconds: 300`, `merge_policy: synthesis`,
+  `fallback_policy: consensus_or_reject`, `scope: [single_call]`.
+- Валидация fail-closed в `scripts/review_streams.py` (`validate_harness2`,
+  `harness2_config`): при наличии секции каждый ключ обязателен, типы/enum по
+  канону; env-оверрайды `REVIEW_HARNESS2_*` (закрытый список 7 имён:
+  `ENABLED`, `CANDIDATES`, `MIN_CANDIDATES`, `CANDIDATE_STREAMS`,
+  `ASSEMBLER_STREAM`, `MERGE_POLICY`, `FALLBACK_POLICY`) перекрывают файл,
+  неизвестное имя/мусор → `StreamConfigError`. При `enabled: false` секция
+  валидируется, но движок не включается.
+- Движок (параллельные кандидаты + assembler, `meta-review-result.json`)
+  живёт в PR fah-verify#81 (на 2026-12-27 ещё open).
+- Отчётность — fah-shell#81 (merged `d277115`): `scripts/meta_review_report.py`
+  читает `meta-review-result.json` (схема `harness2-review-report/v1`,
+  `harness2: null` → `disabled/absent`, битый/противоречивый блок → fail-closed
+  exit 2); `scripts/ab_report.py` добавляет колонку `agreement`
+  (`unanimous|majority|split|assembler_overrides` — значение движка).
+
 ## Потоки ревью и Q2-ключ
 
 Список потоков декларативен: `review.streams` в `fah.config.yml` (env

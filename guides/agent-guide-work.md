@@ -13,12 +13,15 @@ Docker, отдаёт патч артефактом. Переименование
 
 1. `nemotron-super-vl-nvidia` — Nemotron 3.5 Super VL 120B A12B (`nvidia`, `NVIDIA_API_KEY`, 3300)
 
-Fallback сохраняет накопленные правки и передаёт следующей модели ограниченный
-redacted handoff (`harness-state`, список файлов, хвост лога). Общий бюджет
+При нескольких маршрутах fallback сохраняет накопленные правки и передаёт
+следующему маршруту ограниченный redacted handoff (`harness-state`, список
+файлов, хвост лога); в live-цепочке маршрут один, поэтому перехода к
+следующей модели нет. Общий бюджет
 цепочки `HARNESS_CHAIN_BUDGET_SECONDS` workflow считает как лимит job минус
 20 минут запаса: при штатных 360 минутах это 20400 с (340 мин); в
-`task-runner.yml` default `HARNESS_CHAIN_BUDGET_SECONDS=19800` (запас 30 мин). Сумма
-маршрутов 3300×3 + 2400 = 12300 с (205 мин) плюс preflight по 300 с на маршрут;
+`task-runner.yml` default `HARNESS_CHAIN_BUDGET_SECONDS=19800` (запас 30 мин).
+Единственный маршрут `nemotron-super-vl-nvidia` — 3300 с (55 мин) плюс
+preflight 300 с;
 цепочка останавливается МЯГКО на бюджете, чтобы шаг Upload harness output
 успел отдать артефакт.
 
@@ -35,7 +38,9 @@ Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SEC
   `HERMES_BASE_URL`; лимит 300 с (`PREFLIGHT_TIMEOUT_SECONDS`), при неудаче
   маршрут пропускается без основного вызова.
 - `scripts/run_chain.py` — цепочка маршрутов, handoff между ними.
-- `scripts/make_patch.sh` — патч из workspace без `.git`.
+- `scripts/run_chain.py:make_patch` — патч из workspace без `.git`
+  (`git worktree` base + rsync + `git diff --cached --binary`; `make_patch.sh`
+  удалён в work#160).
 - `scripts/smoke_model.py` — smoke одного маршрута (`--preflight`, `--deep`).
 - `scripts/fetch_issue.py` — промпт из issue + state + команды verify;
   `--verify-json` передаёт секцию проверок из манифеста в промпт.
@@ -127,12 +132,21 @@ Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SEC
 
 - NVIDIA-маршрут использует `NVIDIA_API_KEY` (`key_env` в `model_chain.json`).
   Ключ только в env-file своего маршрута (`0600`), удаляется после вызова.
-- `NVIDIA_API_KEY_1..N` + `HARNESS_KEY_SLOTS=N` — параллельные слоты
-  (`slot = issue % N`). 1 ключ = 1 слот.
+- Ключи и очереди: Q1 (`issue`) — base `NVIDIA_API_KEY` и нечётные
+  `NVIDIA_API_KEY_1/3/5…`; Q2 (`service`) — чётные `NVIDIA_API_KEY_2/4/6…`
+  (без fallback между очередями). Ключ issue-пути выбирает Q1-селектор
+  `scripts/key_slots.py select-queue --queue issue --discriminator <issue>
+  --config fah.config.yml` (T107, work#144): явный алиас из `fah.config.yml`
+  приоритетен, иначе стабильная ротация `index = discriminator % len(pool)`.
+- Слот — это serialization-группа concurrency (`work-agent-slot-<K>`), а не
+  выбор ключа: `HARNESS_KEY_SLOTS=N` + `inputs.key_slot` дают токен
+  `issue % N` (0 → N). Ёмкость очереди — сумма декларативных лимитов
+  `providers.<p>.limit` живых ключей (`HARNESS_KEY_LIMIT_<PROVIDER>`
+  перекрывает); отсутствующий ключ не подменяется чужим (fail-closed).
 - `egress-allowlist.sh` — iptables default DROP, белый список ассетов; в лог
   попадают только provider/model, число аргументов, имена флагов.
 - `notify.py` читает `meta.attempts` и `usage-<route>.json` — structured
-  цепочка вида `kimi: HTTP 429 … → mistral: success …`.
+  цепочка вида `route: HTTP 429 … → next-route: success …`.
 
 ## Запреты агента
 

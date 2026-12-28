@@ -23,8 +23,18 @@ GitHub `fah-manage-settings` (декларативная настройка ор
 | `.github/workflows/repo-new.yml` | `manage / repo-new`: только `workflow_dispatch` |
 | `.github/workflows/spec-merge.yml` | `manage / spec-merge`: только `workflow_dispatch` |
 | `.github/workflows/harness-edit-merge.yml` | `manage / harness-edit-merge`: только `workflow_dispatch` |
-| `.github/workflows/manual-dev-merge.yml` | `manage / manual-dev-merge`: доверенный merge каналов из `manual-dev-channels.yml` (`workflow_dispatch` с `channel_id`) |
-| `.github/workflows/merge-train.yml` | `manage / merge-train`: очередь после `manual-dev-merge` (`workflow_run`) + ручной запуск |
+| `.github/workflows/manual-dev-merge.yml` | `manage / manual-dev-merge`: доверенный merge каналов из `manual-dev-channels.yml` (`workflow_dispatch` с `channel_id`, `expected_head_sha`, `lane`) |
+| `.github/workflows/merge-train.yml` | `manage / merge-train`: очередь по полосам (lane); триггеры `workflow_run` (`manual-dev-merge`/`ci`), `repository_dispatch` `producer-complete`, `schedule` `*/15`, ручной запуск (`dry_run=true` по умолчанию) |
+| `.github/workflows/auto-channel.yml` | `manage / auto-channel`: по завершении `merge-train` применяет policy-драфты (`HARNESS_AUTO_CHANNELS=1`, default off): `channel_gen add` → strict gate → policy-PR → `channel_gen self`; lifecycle открытых auto-channel PR |
+| `.github/workflows/channel-cleanup.yml` | `manage / channel-cleanup`: cleanup мёртвых каналов (schedule `43 3 * * *` + ручной `dry_run=true` по умолчанию) → policy-PR |
+| `.github/workflows/config-sync.yml` | `manage / config-sync`: разнос канонической identity-карты (A-39) из `fah.config.yml` в остальные репо (push в `fah.config.yml` + ручной `dry_run=true`) |
+| `scripts/merge_train.py` | планировщик `manage / merge-train` (полосы, `HARNESS_MERGER_LANE_CONCURRENCY`, retries, auto-channel proposals) |
+| `scripts/auto_channel.py` | `extract` / `apply` / `apply-all` / `lifecycle` policy-драфтов auto-channel |
+| `scripts/channel_gen.py` | генератор/аудитор manual-dev каналов: `scan`, `check`, `add`, `cleanup`, `self` (по умолчанию dry-run, `--write` применяет) |
+| `scripts/channel_cleanup.py` | cleanup каналов (policy-PR, без merge/dispatch) |
+| `scripts/config_sync.py` | `apply-all` / `check-all` identity-карты + `REPO_ANCHOR`-пины |
+| `scripts/decision_model.py`, `scripts/snap_priority.py`, `scripts/review_stream_dispatch.py`, `scripts/fah_config.py` | decision-слой (NVIDIA Nemotron), Snap-приоритет merge-train (`HARNESS_SNAP_DECISIONS` kill switch), выбор потока meta-review по lease, identity-лоадер `canonical_repo()` |
+| `manual-dev-channels.yml`, `fah.config.yml` | policy-файлы: frozen manual-dev каналы и identity/лимиты; **правятся только A/policy-PR, не агентом** |
 | `tests/` | юнит-тесты без сети |
 
 ## Роли
@@ -55,6 +65,24 @@ GitHub `fah-manage-settings` (декларативная настройка ор
 `variables`, `workflows` — `write`; `checks`, `statuses`, `metadata` — `read`. Права
 проверяются через `GET /app/installations` и практические пробы
 (`app_permissions.py`). Права App меняются только в UI GitHub.
+
+## Авто-каналы и policy (live main)
+
+- `manage / merge-train` сам не мержит: находит готовые каналы и
+  `workflow_dispatch`-ит `manual-dev-merge` (channel_id + exact
+  `expected_head_sha` + lane). Все гейты (fresh meta-review, native checks,
+  paths, pause, TOCTOU) остаются в `manual-dev-merge`.
+- `HARNESS_AUTO_CHANNELS=1` (repo variable; отсутствие/мусор = off) включает
+  proposal-режим: `merge-train` кладёт policy-драфт в artifact, `auto-channel`
+  применяет его (`scripts/auto_channel.py` + `scripts/channel_gen.py`) и
+  открывает policy-PR с self-каналом; PR идёт обычным гейтом (native CI +
+  meta-review + trusted merger), без auto-merge.
+- `manage / channel-cleanup` раз в сутки (и вручную) выключает каналы на
+  merged/closed PR отдельным policy-PR; `manage / config-sync` разносит
+  identity-карту (`owner`/`repos`/`repo_aliases`) из `fah.config.yml` в
+  остальные репо PR-ами. Ни один из них не мержит и не диспатчит merger.
+- Policy-файлы (`manual-dev-channels.yml`, `fah.config.yml`, guard-тест) —
+  зона trusted merger/владельца; агент их не трогает.
 
 ## Доверенные merge
 
