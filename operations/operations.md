@@ -38,7 +38,10 @@ COLLABORATOR/CONTRIBUTOR): `/harness run` или `/harness start`, `/harness ret
 (пустая — отказ без единого лейбла/мутации), переводит issue в терминальный
 `harness:give-up` (подробности — `scripts/dispatch.py:command_from_comment`,
 `scripts/give_up.py`, ручной workflow `core / give-up`, требующий актора
-`HARNESS_OPERATOR`, не-бота). Обычные комментарии ничего не запускают;
+`HARNESS_OPERATOR`). `core / give-up` и `give_up.py` проверяют только
+совпадение `actor == HARNESS_OPERATOR` (без явной проверки `type != Bot`);
+бот-фильтр (`_trusted_command_author`) есть только у `/harness give-up` в
+`dispatch.py`. Обычные комментарии ничего не запускают;
 комментарии ботов (включая progress/state/notify) отфильтрованы и не образуют
 цикл. Команды не обходят active/blocked/done и проверки автора issue.
 
@@ -145,7 +148,7 @@ Umbrella-ишью проекта (`founding_issue` из `targets/<alias>.yml`) �
 | `core / dispatch` | запустить очередь вне cron |
 | `core / publish` | повторить публикацию artifact (target, issue, run_id, work_repo, при необходимости `force_merge=true`) |
 | `core / resume` | снять pause, сбросить failures, вернуть открытые failed/blocked в очередь |
-| `core / give-up` | ручной operator trigger терминального `harness:give-up` (`issue`, `reason`, опционально `expected_head_sha`); только актор `HARNESS_OPERATOR` (не-бот), причина обязательна; вызывает `scripts/give_up.py` |
+| `core / give-up` | ручной operator trigger терминального `harness:give-up` (`issue`, `reason`, опционально `expected_head_sha`); только актор `HARNESS_OPERATOR` (проверяется совпадение actor/HARNESS_OPERATOR, без отдельной проверки типа актора), причина обязательна; вызывает `scripts/give_up.py` |
 | `core / target-register` | зарегистрировать target после создания репо: PR с `targets/<alias>.yml` + repo variable-мост `HARNESS_TARGET_<ALIAS>`; `mode=register|reconcile-renames` |
 | `core / daily` | дневной цикл вне cron (дайджест, проектный отчёт, тест-юзер, продвижение backlog, wake dispatch); `diary_issue`, `dispatch_test_user`; ручная гигиена — `archive_days=N` сворачивает старые/повторные отчёты через `minimizeComment` (пусто = не архивировать; вердикты и state/progress не трогаются) |
 | `core / chronicle` | обновить хронику вне расписания (v2: факты по репо → дни, без шума; cron ежечасно + `workflow_run` после `core / daily`/`core / publish`; свой PR в `fah-chronicle` мержится через `sync --merge` только после `premerge_gate`) |

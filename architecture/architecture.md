@@ -303,9 +303,13 @@ repo variable `HARNESS_WORK_REPO`; вход — `lesson_id`, `component` и ли
   `HARNESS_AUTO_CHANNELS=1`, `manage / channel-cleanup` ежедневно выключает
   каналы merged/closed PR (dry-run по умолчанию вручную), `manage / config-sync`
   разносит каноническую identity-карту из `fah.config.yml` PR'ами в остальные
-  репо. Все merge-пути проходят общий `scripts/premerge_gate.py` на exact
-  head SHA; `manage / harness-edit-merge` сливает meta-edit PR после
-  `meta-review` от App ревьюера.
+  репо. Автоматические merge-пути `fah-core` (publish/revert/scaffold/
+  chronicle) проходят общий `scripts/premerge_gate.py` на exact head SHA;
+  manage-контуры (`kernel_merge.py`, `manual_dev_merge.py`,
+  `harness_edit_merge.py`) в `fah-manage-settings` `premerge_gate` не
+  вызывают — у них собственные гейты (`evaluate_gates`/`review_verdict` +
+  `meta-review` от App). `manage / harness-edit-merge` сливает meta-edit PR
+  после `meta-review` от App ревьюера.
 
 ## Границы
 

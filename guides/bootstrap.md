@@ -159,8 +159,10 @@ GH_TOKEN=<token> python scripts/bootstrap_labels.py --repo OWNER/fah-core
 
 `harness:project` создаётся/применяется dispatch'ом, `harness:archive` —
 гигиеной (`issues_cleanup.py`), `harness:backlog` — `repo_new.py`/dispatch/
-тест-юзером; `harness:give-up` и `harness:needs-input`/`autocreated` также
-появляются автоматически (ensure_label в dispatch/`add_labels`).
+тест-юзером; `harness:give-up` есть в `bootstrap_labels.py`, а
+`harness:autocreated`/`harness:autocreated-pending` применяются dispatch'ом
+(`dispatch.py`). `harness:needs-input` кодом не создаётся (`ensure_label` нет
+ни в одном репо) — существует только как GitHub-label в `fah-core`.
 
 ## 5. Branch protection
 
