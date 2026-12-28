@@ -85,8 +85,10 @@ bindings.
   visibility/`selected_repository_ids` секрета и при отличии от
   конфигурации отвечает `409 policy_mismatch`; в upstream `PUT`
   отправляется именно сконфигурированная политика (`visibility`, для
-  `selected` — `selected_repository_ids`), а не клиентская. >1000
-  репозиториев или неполное чтение — fail-closed.
+  `selected` — `selected_repository_ids`), а не клиентская. Для
+  `selected` при `total_count > 1000` репозиториев — `409 policy_mismatch`
+  (политику нельзя проверить полностью); неполное/несогласованное чтение
+  списка при `selected` — `502 upstream_error` (fail-closed).
 - `GET public-key` кеширует ключ в памяти изолята ≤ `PUBLIC_KEY_CACHE_SECONDS`
   (жёсткий потолок 120 с); кеш тестируемый (`PublicKeyCache`).
 - `DELETE`: pre-GET, 404-гонка → `502 upstream_error`, а не ложный 204;
@@ -158,7 +160,9 @@ Logs — единственный сток), ровно 20 разрешённы�
 `upstream_status`, `reason`, `key_id`, `policy_hash`, `resource_existed`,
 `result_count`, `duration_ms`, `cf_ray`. `route` — всегда шаблон;
 `policy_hash` — первые 16 hex SHA-256 от
-`visibility\nsorted(ids)` с числовой сортировкой. В лог никогда не
+`visibility\nsorted(ids)` с числовой сортировкой; ids учитываются только
+при `visibility == "selected"` (для `all`/`private` список пуст), и
+заполняется он только для `PUT` (факт конфигурации, не клиента). В лог никогда не
 попадают токен, JWT, ключ, тело, значение переменной, ciphertext,
 upstream-сообщение, IP или сырое имя.
 

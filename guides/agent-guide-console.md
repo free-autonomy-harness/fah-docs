@@ -3,7 +3,7 @@
 Компактный рабочий справочник по веб-консоли `fah-console`.
 Первичные источники правды — merged код и тесты репозитория
 `free-autonomy-harness/fah-console` (на момент сверки live main —
-`d7f4d83`, 2026-12-28); README и этот справочник лишь навигация.
+`63f4158`, 2026-12-28); README и этот справочник лишь навигация.
 Задачи и надзор — в `fah-core` (target: `console`).
 
 ## Где что лежит
@@ -16,8 +16,8 @@
 | `src/permissions.ts` | производные права из серверно подтверждённой сессии (`permissionsFor`, `ownsEntry`, `scopeList`, `hasScope`, `missingScopes`) |
 | `src/config.test.ts` | пин констант конфига |
 | `src/auth/fetchTimeout.ts` | `DEFAULT_FETCH_TIMEOUT_MS = 20_000`, `fetchSignal` (AbortController + таймаут поверх пользовательского signal), `isTimeoutAbort` |
-| `src/auth/webFlow.ts` | основной вход: GitHub Authorization Code Flow; `GITHUB_AUTHORIZE_URL`, одноразовый `state` 16 случайных байт (32 hex) в sessionStorage (`oauth:web-flow-state`), обмен `code` на серверном `exchangeUrl` |
-| `src/auth/oauth.ts` | `OAUTH_SCOPE='read:user public_repo'`, `OPERATOR_OAUTH_SCOPE` (+ `repo`), Device Flow — только запасной вход; `isDeviceVerificationUrl` — whitelist только `https://github.com` |
+| `src/auth/webFlow.ts` | основной вход: GitHub Authorization Code Flow; `GITHUB_AUTHORIZE_URL`, одноразовый `state` 16 случайных байт (32 hex) в sessionStorage под фактическим ключом `fah-console:oauth:web-flow-state` (константа `OAUTH_STATE_KEY='oauth:web-flow-state'` через `legacyMigratingPrefixedStore`; legacy-ключ `harness-console:oauth:web-flow-state` мигрирует), обмен `code` на серверном `exchangeUrl` |
+| `src/auth/oauth.ts` | `OAUTH_SCOPE='read:user public_repo'`, `OPERATOR_OAUTH_SCOPE` (+ `repo`), Device Flow — только запасной вход; `isDeviceVerificationUrl` — строго `https://github.com/login/device` без userinfo/порта/hash (для complete — ровно параметр `user_code` с непустым значением) |
 | `src/auth/loginFlow.ts` | `chooseLoginFlow`: web, если заданы `clientId` и `exchangeUrl`, иначе `device`; `OPERATOR_REAUTH_SCOPE` |
 | `src/auth/appConfig.ts`, `src/auth/defaultOAuthConfig.ts` | сохранённые в localStorage настройки OAuth (`client_id` + `exchangeUrl`) и запекаемые на сборке `BAKED_OAUTH_*` (в репозитории пустые) |
 | `src/auth/session.ts`, `src/auth/storage.ts`, `src/auth/useSession.ts`, `src/auth/types.ts` | сессия в localStorage с префиксом `fah-console:` (`STORE_PREFIX`), legacy `harness-console:` (`LEGACY_STORE_PREFIX`) с одноразовой миграцией; `Session.userId` — неизменяемый ключ данных |
@@ -80,8 +80,11 @@
 ## Таймауты, отмена и whitelist URL
 
 - Один сетевой таймаут на все запросы — `DEFAULT_FETCH_TIMEOUT_MS = 20_000`
-  (`src/auth/fetchTimeout.ts`): используется в OAuth web/device flow,
-  дашборде, шине, ключах, прогонах, test-user, issueTasks, runbook.
+  (`src/auth/fetchTimeout.ts`): его импортируют и используют OAuth
+  (`auth/oauth.ts`, `auth/webFlow.ts`), шина (`eventBus.ts`), дашборд
+  (`githubDashboard.ts`), ключи (`keyVault.ts`), issue/репо-задачи
+  (`issueTasks.ts`, `repositoryTasks.ts`), прогоны (`runs.ts`), test-user
+  (`testUser.ts`) и runbook (`runbook.ts`).
   `fetchSignal` комбинирует таймаут с пользовательским `AbortSignal`;
   таймаут даёт `DOMException` с именем `TimeoutError`, распознаётся
   `isTimeoutAbort`.
@@ -98,9 +101,10 @@
 - Whitelist ссылок: `optionalHttpsUrl`/`safeHttpsUrl` — только `https:`
   без userinfo; `parseTargetManifest` — `deployment.url`/`chronicle_url`
   только https; `html_url` из GitHub — только `https://github.com` без
-  userinfo и нестандартного порта; `isDeviceVerificationUrl` — только
-  `https://github.com`; `REPO_SLUG_PATTERN` — только `owner/name` без
-  dot-сегментов.
+  userinfo и нестандартного порта; `isDeviceVerificationUrl` — строго
+  `https://github.com/login/device` без userinfo/порта/hash (для
+  `verification_uri` query пуст, для complete — ровно `?user_code=<непустое>`);
+  `REPO_SLUG_PATTERN` — только `owner/name` без dot-сегментов.
 
 ## Команды и проверки
 
@@ -114,11 +118,11 @@ npm run preview         # vite preview с base /fah-console/
 npm run test:e2e        # Playwright smoke (нужен браузер/PLAYWRIGHT_CHROMIUM_EXECUTABLE)
 ```
 
-Живая сверка на `origin/main` (`d7f4d83`, чистый worktree, 2026-12-28):
-`npm ci && npm test` → **36 test files, 814 tests passed**; `npm run
-typecheck` и `npm run build` — без ошибок. `npm run test:e2e` в этой
-проверке не запускался (нужен Chromium). Число тестов меняется с PR —
-сверяйте `npm test` на live main, а не копируйте из гайда.
+Живая сверка на `origin/main` (`63f4158`, 2026-12-28): `npx vitest run`
+(с symlinked `node_modules`) → **36 test files, 837 tests passed**.
+`npm run test:e2e` в этой проверке не запускался (нужен Chromium).
+Число тестов меняется с PR — сверяйте `npm test` на live main, а не
+копируйте из гайда.
 
 ## Workflow
 

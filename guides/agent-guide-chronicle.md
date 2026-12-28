@@ -7,7 +7,7 @@ branch `main`, GitHub Pages: https://free-autonomy-harness.github.io/fah-chronic
 `fah-core/scripts/chronicle.py` и workflow `core / chronicle`
 (`fah-core/.github/workflows/chronicle.yml`), публикация — только
 доверенным `sync` через ветку + PR. На момент сверки (2026-12-28, live
-main `fah-chronicle` — `4851878`, `fah-core` — `edfcf9a`).
+main `fah-chronicle` — `4851878`, `fah-core` — `078e417`).
 
 ## Что лежит в fah-chronicle
 
@@ -40,11 +40,15 @@ main `fah-chronicle` — `4851878`, `fah-core` — `edfcf9a`).
 ### Workflow `core / chronicle`
 
 - Триггеры: `schedule` cron `17 * * * *` (раз в час), `workflow_dispatch`
-  (inputs: `date`, `issue_repo`, `diary_issue` (default 15),
-  `chronicle_repo`, `base_branch` (default `main`), `publish` (default
-  true), `force_merge`), и `workflow_run` после завершения
-  `core / daily` и `core / publish`. Concurrency `core-chronicle`, без
-  отмены; job timeout 15 мин; `permissions: contents: read` на
+  (без собственных inputs в live YAML) и `workflow_run` после завершения
+  `core / daily` и `core / publish`. Имена и дефолты inputs верны
+  (`date`, `issue_repo`, `diary_issue` = 15, `chronicle_repo`,
+  `base_branch` = `main`, `publish` = true, `force_merge` = false), но в
+  живом `.github/workflows/chronicle.yml` (`078e417`, строки 36–78) блок
+  `inputs:` структурно вложен под `workflow_run`, а `workflow_dispatch:`
+  пуст — это известный баг отступов в самом workflow; код читает
+  `github.event.inputs.*`, а не `inputs.*`. Concurrency `core-chronicle`,
+  без отмены; job timeout 15 мин; `permissions: contents: read` на
   workflow-уровне.
 - Токены (GitHub App, `APP_ID`/`APP_PRIVATE_KEY`): core-token — issues
   read на `fah-core`; chronicle-token — contents/pull-requests/checks/
@@ -73,7 +77,8 @@ python scripts/chronicle.py sync --out chronicle --repo o/fah-chronicle \
 Команда `day` собирает факты из `fah-core`: target-манифесты
 (`targets/*.yml`) + секция `core`; issue по лейблам `target:<alias>`
 (включая legacy-алиасы через `TARGET_ALIAS_DRIFT`), `harness:done`,
-`harness:failed`, `harness:task`, `harness:active`, `harness:continue`;
+`harness:failed`, `harness:task`, `harness:active`, `harness:backlog`,
+`harness:continue`;
 для `harness:failed` — первая строка code-блока из `## Harness: ошибка`;
 для закрытых — финальный блок «Сделано/Проверено/Осталось» из
 комментария `core/publish/run.py`; вердикты test-user с маркером
