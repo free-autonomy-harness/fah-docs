@@ -40,7 +40,8 @@
 - `.github/workflows/` — dispatch.yml, publish.yml, daily.yml, health.yml,
   target-register.yml, ab-batch.yml, harness-edit.yml, resume.yml, state.yml,
   issues-cleanup.yml, scaffold.yml, selftest.yml, verify-pr.yml, chronicle.yml,
-  app-check.yml, give-up.yml, ab-compare.yml, ci.yml (полный список — API workflows).
+  app-check.yml, give-up.yml, ab-compare.yml, unconfirmed.yml, ci.yml
+  (полный список — API workflows).
 
 ## Verify mode (site|app|python|bot) #87
 
@@ -219,10 +220,12 @@ workflow_run зациклила бы события). Предохранител
 
 ## ab-batch: ожидание слота и TTL токена
 
-Ожидание свободного слота — отдельный шаг workflow **до** выдачи App-токена и без него:
-`ab_batch.py --wait-only` на `GITHUB_TOKEN` (issues: read). App-токен выпускается после
-ожидания, поэтому его TTL (1 ч) покрывает только активную фазу (preflight → set variables →
-dispatch/poll → restore).
+Ожидание свободного слота — отдельный шаг workflow **до** основного App-токена:
+`ab_batch.py --wait-only` получает `GH_TOKEN=github.token`, а для lease
+(repository variable, Actions variables API даёт 403 встроенному token'у) —
+`APP_ID`/`APP_PRIVATE_KEY` и сам выпускает свежий App-токен с авто-refresh.
+Основной App-токен выпускается после ожидания, поэтому его TTL (1 ч) покрывает
+только активную фазу (preflight → set variables → dispatch/poll → restore).
 - guard: `slot_wait_seconds > 2700` (45 мин) → `::warning::` в лог и `report.warnings`;
 - 401 во время poll/restore → явная ошибка «GitHub token expired (TTL 1h)…»; restore
   переменных повторяет попытку свежим клиентом из env, при неудаче — warning в report вместо

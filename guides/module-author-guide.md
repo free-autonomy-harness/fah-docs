@@ -125,6 +125,7 @@ entrypoint: hello_export/events.py
 enabled: true
 subscribe:
   - daily_digest
+  - agent_failed
   - publish_dispatched
 publish:
   - export_completed
@@ -204,14 +205,18 @@ python3 -m scripts.module_manifest /path/to/hello-export/module.yml
   (обязателен, `owner/repo`), `manifest` (по умолчанию `module.yml`;
   относительный путь внутри каталога реестра, имя файла строго
   `module.yml`/`module.yaml`), `enabled` (bool, по умолчанию `true`).
-- Дубликаты `name`/`repo`, неизвестные ключи, дубликаты JSON-ключей и
-  манифесты вне каталога реестра отклоняются.
+- Дубликаты `name`, неизвестные ключи, дубликаты JSON-ключей и манифесты
+  вне каталога реестра отклоняются (несколько модулей в одном `repo`
+  допустимы: `repo` может повторяться).
 - Манифест и файл entrypoint должны физически существовать в checkout:
-  валидатор резолвит `manifest` от каталога реестра и `entrypoint` от
-  каталога манифеста. Для записи **с** `sha` это уже может быть внешний
-  репозиторий (загрузчик `repo@sha` — см. раздел «Загрузчик `repo@sha` и durable event-store» выше):
-  `manifest` резолвится в fetched-дереве `repo@sha`. Запись **без** `sha`
-  означает вендоренный модуль — код рядом с манифестом в `fah-connection`.
+  валидатор ядра резолвит `manifest` от каталога реестра и `entrypoint` от
+  каталога манифеста (для записи с `sha` он проверяет только форму: полный
+  40-hex SHA и `manifest` внутри каталога реестра, без сети). Внешний pinned-
+  модуль (`sha`) забирает и валидирует по fetched-дереву `repo@sha` шина
+  (`fah_connection/modules.py`, загрузчик `fah_connection/sources.py` — см.
+  раздел «Загрузчик `repo@sha` и durable event-store» выше).
+  Запись **без** `sha` означает вендоренный модуль — код рядом с манифестом
+  в `fah-connection`.
   На `main` реестр уже канонический: все 6 модулей (`console`, `telegram`,
   `hello-export`, `webhook-notify`, `telegram-digest`, `github-issue-sync`)
   вендорены в самом `fah-connection` со своими `module.yml` без `sha`.
@@ -312,19 +317,20 @@ def event_key(event: dict) -> str:
 Шина при этом fail-soft по отношению к модулям: append уже зафиксирован,
 исключение или `SystemExit` модуля ловятся, остальные модули получают
 событие. Статусы результата dispatch: `delivered`, `skipped` (обработчик
-вернул `False`), `error`, `disabled`, `missing-secrets`, `unhealthy`; на
-уровне шины возможен `invalid` для сломанного реестра.
+вернул `False`), `error`, `disabled`, `missing-secrets`, `unhealthy`,
+`timeout` (entrypoint превысил 30 с); на уровне шины возможен `invalid` для
+сломанного реестра.
 
 ### Изоляция падений
 
 - Один модуль не может отменить append или остановить других.
-- Обработчик получает поверхностную копию события (`dict(event)`): замена
-  или удаление ключей верхнего уровня не видны следующему модулю, но
-  вложенные объекты и списки общие — их мутация видна следующему модулю.
-  Считайте событие read-only и копируйте вложенные структуры, если меняете их.
+- Каждый entrypoint исполняется отдельным процессом (`executor.py`):
+  событие приходит JSON'ом в `stdin`, `cwd` — каталог модуля, мутировать
+  событие соседа невозможно; `0` → `delivered`, `3` → `skipped`, иначе
+  `error`, таймаут 30 с → `timeout`.
 - Не полагайтесь на порядок модулей и на их глобальное состояние.
-- Долгая работа блокирует dispatch: на `main` всё выполняется в процессе
-  шины, а в целевом subprocess-режиме вы упрётесь в таймаут.
+- Долгая работа упирается в таймаут 30 с на entrypoint (и 5 с на healthcheck):
+  один короткий запрос с таймаутом, ограниченное число попыток, ошибка наружу.
 
 ## 5. `required_secrets`: только имена
 
@@ -386,9 +392,9 @@ healthcheck:
 
 Что делает рантайм шины на `main`: healthcheck из `module.yml` запускается
 отдельным subprocess (`cwd` каталога модуля) с таймаутом 5 s (entrypoint —
-30 s), env = базовые переменные + только собственные `required_secrets`
-модуля; `false`, исключение или таймаут = `unhealthy` (статус `timeout`),
-модуль пропускается.
+30 s), env = только базовые переменные (`PATH`, `LANG`, `LC_ALL`, `TZ`,
+`TMPDIR`, `PYTHONPATH`), без `required_secrets`; `false`, исключение или
+таймаут = `unhealthy`, модуль пропускается.
 
 Держите healthcheck маленьким и совместимым с формами из раздела 2.
 
@@ -461,11 +467,19 @@ EVENT_JSON='{"type":"daily_digest","title":"local smoke","id":"local-1"}' \
 event-store: appended
 console: delivered
 telegram: missing-secrets
+hello-export: missing-secrets
+webhook-notify: missing-secrets
+telegram-digest: disabled
+github-issue-sync: missing-secrets
 ```
 
 Первая строка — рендер события `console`-consumer'ом. `telegram` без
-`TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` даёт `missing-secrets`; событие при
-этом уже в store. Повтор с тем же `id`:
+`TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` даёт `missing-secrets`; остальные
+подписчики без секретов (`hello-export`, `webhook-notify`,
+`github-issue-sync` — на `daily_digest` подписаны все) тоже видны с
+`missing-secrets` (их `required_secrets` не выставлены в окружении), а
+выключенный `telegram-digest` — `disabled`; событие при этом уже в store.
+Повтор с тем же `id`:
 
 ```text
 event-store: duplicate
@@ -474,7 +488,7 @@ event-store: duplicate
 Проверка остальных состояний на `main`:
 
 ```bash
-# health-check реестра: console: healthy, telegram: healthy
+# health-check реестра: все enabled-модули healthy, telegram-digest: disabled
 python3 -m fah_connection.modules --registry "$FAH_MODULES" --health
 
 # лента глазами console-consumer
@@ -498,7 +512,7 @@ EVENT_JSON='{"type":"daily_digest","title":"local smoke","id":"local-1"}' \
   объявляет в своём `required_secrets`. Для своего модуля используйте свои
   имена.
 
-Ожидаемый вывод:
+Ожидаемый вывод (строки остальных модулей не показываются):
 
 ```text
 event-store: appended
@@ -543,20 +557,15 @@ EVENT_JSON='{"type":"daily_digest","title":"no secret","id":"local-2"}' \
 только имя в манифесте, значение — в secret store или локальном окружении.
 
 **Не блокировать bus.** Плохо: бесконечный retry, `sleep`, синхронная сеть
-без таймаута в `consume`. На `main` это блокирует всех остальных модулей, в
-subprocess-режиме упирается в таймаут. Правильно: один короткий запрос с
-таймаутом, ограниченное число попыток, ошибка наружу.
+без таймаута в `consume`. Каждый entrypoint и так идёт отдельным процессом с
+таймаутом 30 с: зависший модуль получит `timeout`, но задержит остальных.
+Правильно: один короткий запрос с таймаутом, ограниченное число попыток,
+ошибка наружу.
 
 **Не зависеть от чужих модулей.** Плохо: импорт `connectors.telegram.send`,
 чтение файлов другого модуля, общие глобальные переменные. Другой модуль
 могут выключить или переписать. Правильно: модули общаются только
 событиями шины; ваш модуль самодостаточен.
-
-**Не мутировать событие.** Обработчик получает только поверхностную копию
-(`dict(event)`): изменение вложенных объектов увидит следующий модуль, а
-замену ключей верхнего уровня — нет; в обоих случаях это исказит вашу
-идемпотентность. Считайте событие read-only и при необходимости копируйте
-его глубоко.
 
 **Не глотать ошибки.** Плохо: `try: ... except Exception: return True`.
 Шина запишет `delivered`, хотя ничего не произошло. Правильно: `False` или
@@ -571,7 +580,8 @@ subprocess-режиме упирается в таймаут. Правильно
 
 **Не читать чужие env.** Всё, что модулю нужно, объявлено в
 `required_secrets`. `GH_TOKEN`, `EVENT_JSON`, пути store и токены других
-модулей доступны сегодня случайно и исчезнут в subprocess-режиме.
+модулей модулю не передаются: entrypoint получает только базовые переменные
+рантайма и собственные `required_secrets`.
 
 **Не объявлять `publish: ["*"]`.** Wildcard разрешён только в `subscribe`;
 публикуйте конкретное имя события.

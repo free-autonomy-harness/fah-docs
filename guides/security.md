@@ -110,7 +110,7 @@
   в prompt как «реальные проверки». Текстовый self-report агента ничего не
   подтверждает — харнес верит только exit code этих команд.
 - Внешний `external / verify` применяет патч к `base_sha` из артефакта (не к head,
-  где патч уже закоммичен), гонит `verify/checks.yml` и ставит статус на head PR.
+  где патч уже закоммичен), гонит `checks.yml` (корень `fah-verify`) и ставит статус на head PR.
 - Post-merge verify идёт на main; ошибка -> revert PR.
 - Per-issue failures: 2 ошибки в одной issue -> `harness:blocked` только у неё;
   глобальная pause — на 3-й ошибке той же issue. Ошибка одной задачи не
