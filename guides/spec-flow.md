@@ -48,7 +48,8 @@ issue, кладёт их в `SPEC.md`, открывает PR в target-репо 
 `target:<alias>` в `fah-core` (`_first_issue`, `repo_new.py:693`;
 шаг `first_issue` в `plan_repo_bootstrap`, `repo_new.py:933`). Служебные
 листья (`template=leaf`: хроника, будущие интеграции) — не target'ы: у них
-первое issue не создаётся вовсе (`_leaf_plan`, `repo_new.py:975-987`).
+первое issue не создаётся вовсе (`_leaf_plan`, определение `repo_new.py:875`;
+вызов/ветка `template=leaf` — `repo_new.py:986`).
 
 `requirements_source()` (`work/scripts/test_user.py:3118`) выбирает источник
 требований для ревью:
