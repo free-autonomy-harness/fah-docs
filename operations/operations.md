@@ -38,10 +38,12 @@ COLLABORATOR/CONTRIBUTOR): `/harness run` или `/harness start`, `/harness ret
 (пустая — отказ без единого лейбла/мутации), переводит issue в терминальный
 `harness:give-up` (подробности — `scripts/dispatch.py:command_from_comment`,
 `scripts/give_up.py`, ручной workflow `core / give-up`, требующий актора
-`HARNESS_OPERATOR`). `core / give-up` и `give_up.py` проверяют только
-совпадение `actor == HARNESS_OPERATOR` (без явной проверки `type != Bot`);
-бот-фильтр (`_trusted_command_author`) есть только у `/harness give-up` в
-`dispatch.py`. Обычные комментарии ничего не запускают;
+`HARNESS_OPERATOR`). `core / give-up` требует совпадения `HARNESS_OPERATOR`
+с `github.actor` и `github.triggering_actor` (повторный запуск чужим актором
+отклоняется); `give_up.py` проверяет только `actor == HARNESS_OPERATOR` (без
+проверки `type != Bot`), а бот-фильтр `_trusted_command_author` в
+`dispatch.py` общий для всех `/harness …`-команд (и event, и rescue-пути).
+Обычные комментарии ничего не запускают;
 комментарии ботов (включая progress/state/notify) отфильтрованы и не образуют
 цикл. Команды не обходят active/blocked/done и проверки автора issue.
 
@@ -148,22 +150,22 @@ Umbrella-ишью проекта (`founding_issue` из `targets/<alias>.yml`) �
 | `core / dispatch` | запустить очередь вне cron |
 | `core / publish` | повторить публикацию artifact (target, issue, run_id, work_repo, при необходимости `force_merge=true`) |
 | `core / resume` | снять pause, сбросить failures, вернуть открытые failed/blocked в очередь |
-| `core / give-up` | ручной operator trigger терминального `harness:give-up` (`issue`, `reason`, опционально `expected_head_sha`); только актор `HARNESS_OPERATOR` (проверяется совпадение actor/HARNESS_OPERATOR, без отдельной проверки типа актора), причина обязательна; вызывает `scripts/give_up.py` |
+| `core / give-up` | ручной operator trigger терминального `harness:give-up` (`issue`, `reason`, опционально `expected_head_sha`); только `HARNESS_OPERATOR` (совпадать должны `github.actor` и `github.triggering_actor`; `give_up.py` проверяет `actor == HARNESS_OPERATOR` без проверки типа), причина обязательна; вызывает `scripts/give_up.py` |
 | `core / target-register` | зарегистрировать target после создания репо: PR с `targets/<alias>.yml` + repo variable-мост `HARNESS_TARGET_<ALIAS>`; `mode=register|reconcile-renames` |
-| `core / daily` | дневной цикл вне cron (дайджест, проектный отчёт, тест-юзер, продвижение backlog, wake dispatch); `diary_issue`, `dispatch_test_user`; ручная гигиена — `archive_days=N` сворачивает старые/повторные отчёты через `minimizeComment` (пусто = не архивировать; вердикты и state/progress не трогаются) |
+| `core / daily` | дневной цикл вне cron (дайджест, проектный отчёт, тест-юзер, продвижение backlog, wake dispatch); `diary_issue`, `dispatch_test_user`, `test_user_browser_steps`; ручная гигиена — `archive_days=N` сворачивает старые/повторные отчёты через `minimizeComment` (пусто = не архивировать; вердикты и state/progress не трогаются) |
 | `core / chronicle` | обновить хронику вне расписания (v2: факты по репо → дни, без шума; cron ежечасно + `workflow_run` после `core / daily`/`core / publish`; свой PR в `fah-chronicle` мержится через `sync --merge` только после `premerge_gate`) |
-| `core / issues-cleanup` | ручная гигиена ishью (A/B-эксперименты по возрасту от `created_at`, `harness:failed`/`harness:dry-run` по давности, сироты удалённых target-репо); `--dry-run` печатает план без изменений |
+| `core / issues-cleanup` | ручная гигиена ishью (A/B-эксперименты по возрасту от `created_at`, `harness:failed`/`harness:dry-run` по давности, сироты A/B-экспериментов с удалённым target-репо); `--dry-run` печатает план без изменений |
 | `core / state` | аварийно обновить state/план issue (обычный конвейер пишет state сам) |
 | `core / selftest` | тесты, config check, guard dry-run |
 | `core / scaffold` | доверенная доставка Pages workflow в target (на пустом репо без `package.json` fail-closed) |
-| `work / agent` | ручной прогон агента; `memory_mode=baseline|shadow|playbook|retrieved|full` для A/B (P1.3) |
+| `work / agent` | ручной прогон агента; `memory_mode=shadow|baseline|playbook|retrieved|full` (по умолчанию `shadow`) для A/B (P1.3) |
 | `work / task-runner` | reusable-агентский прогон по одному JSON task-spec (`task_spec_json`/`spec_artifact`); используется issue-, PR-fix- и meta-review-контуром |
 | `work / review-fix` | review-fix прогон на ветке PR без issue (`mode=validate|run`; `run` делегирует в `work / task-runner`) |
 | `work / provider-smoke` | auth-only smoke внешних провайдеров FreeLLMAPI (14 провайдеров из `scripts/provider_smoke.py`, `mode=matrix|all`, `providers` CSV); проверяет только приём секрета, без chat |
 | `work / check-models` | preflight (5-минутный API preflight) или `full` (полный smoke маршрута через Hermes-образ, проверяет вызов, транскрипт и откат на legacy); список маршрутов — `route_names()` из всех `scripts/model_chain*.json` (включая `model_chain.freellmapi.json`), можно выбрать один маршрут |
-| `work / test-user` | ручное ревью живого проекта тест-юзером (`live_url`, `issue`, `spec_repo`, `target_alias`, `diary_issue`) |
+| `work / test-user` | ручное ревью живого проекта тест-юзером (`live_url`, `issue`, `issue_repo`, `spec_repo`, `spec_branch`, `target_alias`, `merge_spec`, `diary_issue`, `dry_run`, `browser_steps`) |
 | `work / cost-report` | пересчитать и приклеить usage существующего прогона в state-комментарий |
-| `work / lessons-extract` | извлечь урок(и) из артефакта прогона `work / agent` (`run_id`) и открыть PR со снапшотом памяти + `EXPERIENCE.md` (CV130, P-H2.4) |
+| `work / lessons-extract` | dispatch-only: извлечь урок(и) из артефакта прогона `work / agent` (`run_id`, пусто = автовыбор `select_lesson_run.py`), загрузить artifact `lessons-extract-<run_id>` (`draft.json`, `facts.json`, карантин) и dispatch `fah-shell / memory-publish` (`lessons-extract-ready`); сам PR не открывает (CV130, P-H2.4) |
 | `manage / settings` | применить protection/Pages/рабочие ветки из `settings.yml` (обычно cron); в т.ч. `homepage` = Pages URL для сайтов (CV124) |
 | `manage / app-permissions` | самопроверка прав Admin App и отчёт в дневник |
 | `manage / repo-new` | создать/удалить target-репо (`mode=test|create|delete`, `template=vite`); боевое issue создаётся в `fah-core`. Служебный лист: `template=leaf` — public + auto_init + Pages «Deploy from a branch», без target-обвязки (CV123) |
@@ -199,8 +201,8 @@ GH_TOKEN=... python scripts/notify.py \
 | Post-merge verify упал | auto-revert PR + issue; проверить target и manifest |
 | Revert не удался | harness ставит pause; вручную откатить main и разобрать |
 | Модель 429/5xx | wrapper идёт по chain; проверить `work / check-models` |
-| Маршрут молчит (нет изменений файлов) | watchdog маршрута снимет контейнер после `ROUTE_IDLE_SECONDS` (1200 с) и цепочка пойдёт дальше; в отчёте маршрута `idle_killed` + возраст простоя |
-| Маршрут умер (SIGTERM/timeout/обрыв) | его правки остаются в workspace и сохраняются как `partial-<route>.diff` в артефакте; следующий маршрут продолжает с них |
+| Маршрут молчит (нет изменений файлов) | watchdog маршрута снимет контейнер после `HARNESS_ROUTE_IDLE_SECONDS` (default 1200 с) и цепочка пойдёт дальше; в отчёте маршрута `idle_killed` + возраст простоя |
+| Маршрут умер (SIGTERM/timeout/обрыв) | его правки остаются в workspace и сохраняются как `patch-partial-<route>.patch` в артефакте; следующий маршрут продолжает с них |
 | Все маршруты упали | если правки есть и гейт их не отклонил — `meta.status=partial`, publish откроет PR `[partial]` **без merge** и поставит `harness:continue`; пустой патч или отклонение гейта — `harness:failed`; в обоих случаях смотреть `route-*.log`/`route-*.jsonl` в artifact |
 | Guard отклонил патч | issue `harness:failed`; при необходимости добавить `allow-tests`/`allow-deps` |
 | Guard: только `requires label …` | issue `harness:needs-labels`; добавить лейбл и повторить `core / publish` с тем же `run_id` (счётчик ошибок не растёт). Для target с `auto_labels` в манифесте (например, `fain`: `allow-assets`/`allow-tests`) лейблы выставляются автоматически — вручную не нужны |

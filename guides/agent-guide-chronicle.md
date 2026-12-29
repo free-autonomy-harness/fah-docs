@@ -6,8 +6,8 @@ branch `main`, GitHub Pages: https://free-autonomy-harness.github.io/fah-chronic
 Руками его содержимое не правится: источник генерации —
 `fah-core/scripts/chronicle.py` и workflow `core / chronicle`
 (`fah-core/.github/workflows/chronicle.yml`), публикация — только
-доверенным `sync` через ветку + PR. На момент сверки (2026-12-28, live
-main `fah-chronicle` — `4851878`, `fah-core` — `078e417`).
+доверенным `sync` через ветку + PR. На момент сверки (2026-12-29, live
+main `fah-chronicle` — `4851878`, `fah-core` — `f820451`).
 
 ## Что лежит в fah-chronicle
 
@@ -40,16 +40,13 @@ main `fah-chronicle` — `4851878`, `fah-core` — `078e417`).
 ### Workflow `core / chronicle`
 
 - Триггеры: `schedule` cron `17 * * * *` (раз в час), `workflow_dispatch`
-  (без собственных inputs в live YAML) и `workflow_run` после завершения
-  `core / daily` и `core / publish`. Имена и дефолты inputs верны
-  (`date`, `issue_repo`, `diary_issue` = 15, `chronicle_repo`,
-  `base_branch` = `main`, `publish` = true, `force_merge` = false), но в
-  живом `.github/workflows/chronicle.yml` (`078e417`, строки 36–78) блок
-  `inputs:` структурно вложен под `workflow_run`, а `workflow_dispatch:`
-  пуст — это известный баг отступов в самом workflow; код читает
-  `github.event.inputs.*`, а не `inputs.*`. Concurrency `core-chronicle`,
-  без отмены; job timeout 15 мин; `permissions: contents: read` на
-  workflow-уровне.
+  с inputs `date`, `issue_repo`, `diary_issue` = 15, `chronicle_repo`,
+  `base_branch` = `main`, `publish` = true, `force_merge` = false, и
+  `workflow_run` после завершения `core / daily` и `core / publish`. Блок
+  `inputs:` принадлежит `workflow_dispatch` (баг вложенности исправлен в
+  `fah-core` PR #480, `7b2f88a`, 2026-12-29); workflow передаёт их через
+  `github.event.inputs.*`. Concurrency `core-chronicle`, без отмены; job
+  timeout 15 мин; `permissions: contents: read` на workflow-уровне.
 - Токены (GitHub App, `APP_ID`/`APP_PRIVATE_KEY`): core-token — issues
   read на `fah-core`; chronicle-token — contents/pull-requests/checks/
   statuses на репозиторий хроники; verify-token — dispatch meta-review,
@@ -93,9 +90,12 @@ python scripts/chronicle.py sync --out chronicle --repo o/fah-chronicle \
 - `DAY_MARKER = "<!-- chronicle-day v2 -->"`, исторический
   `LEGACY_DAY_MARKER = "<!-- chronicle-day v1 -->"`, `FACTS_VERSION = 2`.
 - Маркер валиден только отдельной строкой (`DAY_MARKER_RE`), после него —
-  ```` ```json ````-блок с объектом фактов (`version`, `date`,
-  `issue_repo`, `diary_issue`, `repos[]` по alias с `tasks`,
-  `failures`, `verdicts`, `audit`).
+  fence длиннее любого run обратных кавычек в payload (минимум ```` ``` ````)
+  с `json` и объектом фактов (`version`, `date`, `issue_repo`,
+  `diary_issue`, `repos[]` по alias с `tasks`, `failures`, `verdicts`,
+  `audit`). Свободные тексты в markdown дня html-экранируются (`_md_esc`,
+  `_md_cell`, `_md_url`); JSON-блок сырой, `parse_day_file` принимает fence
+  длиной не меньше открывающего.
 - `parse_day_file(path)` → `(дата, факты | None, сырой текст)`: берёт
   последний валидный маркер, читает ровно один JSON-объект
   (`JSONDecoder.raw_decode`), принимает и v1 (старые дни не

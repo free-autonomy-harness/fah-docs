@@ -101,11 +101,10 @@ Variables (опционально):
   smoke (preflight маршруты не отключает); при неполном/упавшем smoke переменная
   не меняется; вручную используется для pin модели в A/B.
 - `HARNESS_CORE_REPO` — `OWNER/fah-core` (для `work/notify`).
-- `HARNESS_WORK_REPO` — `OWNER/fah-work` (для `core/dispatch`).
 
 В `fah-core` variables:
 
-- `HARNESS_WORK_REPO` — `OWNER/fah-work`.
+- `HARNESS_WORK_REPO` — `OWNER/fah-work` (для `core/dispatch`, `core/daily`, `core/harness-edit`).
 - `HARNESS_VERIFY_REPO` — `OWNER/fah-verify`; без него внешняя проверка не
   dispatch'ится. Для target с `require_external_verify: true` merge без
   успешного `external/verify` невозможен.
@@ -161,8 +160,8 @@ GH_TOKEN=<token> python scripts/bootstrap_labels.py --repo OWNER/fah-core
 гигиеной (`issues_cleanup.py`), `harness:backlog` — `repo_new.py`/dispatch/
 тест-юзером; `harness:give-up` есть в `bootstrap_labels.py`, а
 `harness:autocreated`/`harness:autocreated-pending` применяются dispatch'ом
-(`dispatch.py`). `harness:needs-input` кодом не создаётся (`ensure_label` нет
-ни в одном репо) — существует только как GitHub-label в `fah-core`.
+(`dispatch.py`). `harness:needs-input` кодом не создаётся и не выдаётся
+`ensure_label` — существует только как GitHub-label в `fah-core`.
 
 ## 5. Branch protection
 

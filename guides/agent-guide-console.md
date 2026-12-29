@@ -3,7 +3,7 @@
 Компактный рабочий справочник по веб-консоли `fah-console`.
 Первичные источники правды — merged код и тесты репозитория
 `free-autonomy-harness/fah-console` (на момент сверки live main —
-`63f4158`, 2026-12-28); README и этот справочник лишь навигация.
+`1223ca7`, 2026-12-29); README и этот справочник лишь навигация.
 Задачи и надзор — в `fah-core` (target: `console`).
 
 ## Где что лежит
@@ -33,9 +33,10 @@
 | `src/repoSlug.ts` | строгий `REPO_SLUG_PATTERN` (`owner/name`) для путей GitHub API |
 | `src/chronicle/chronicle.ts`, `src/chronicle/useChronicle.ts` | личная локальная хроника в localStorage по `userId` (не публичный сайт `fah-chronicle`) |
 | `src/components/*` | UI: `ConsolePage`, `SectionMenu`, `DashboardProjects`, `CreateIssueForm`, `CreateRepositoryForm`, `CreateRepoStatus`, `KeyVaultPanel`, `RunsSection`, `TestUserResults`, `RunbookChecklist`, `ConfigSection`, `EventBusPanels`, `LoginPage`, `OAuthCallbackPage`, `DeviceCodePage` |
-| `src/*.test.ts`, `src/**/*.test.tsx`, `src/*.fuzz.test.ts` | юнит/компонентные/fuzz-тесты Vitest (встроены рядом с кодом) |
+| `src/*.test.ts`, `src/**/*.test.tsx`, `src/*.fuzz.test.ts`, `src/workflowPins.test.ts` | юнит/компонентные/fuzz-тесты Vitest; `workflowPins.test.ts` — supply-chain guard: все `uses:` в workflows запинены на 40-hex SHA |
+| `tests/test_oauth_exchange_server.py` | stdlib-unittest референсного OAuth-exchange сервера (allowlist `redirect_uri`, 7 тестов) |
 | `app.browser.e2e.ts`, `app.runs.browser.e2e.ts`, `playwright.config.ts` | Playwright-smoke против `vite preview` на `http://localhost:4173/fah-console/` |
-| `oauth_exchange_server.py` | референсный stdlib-сервер обмена OAuth `code` (`POST /token`, `GET /healthz`, CORS-allowlist `EXCHANGE_ALLOWED_ORIGINS`) |
+| `oauth_exchange_server.py` | референсный stdlib-сервер обмена OAuth `code` (`POST /token`, `GET /healthz`, CORS-allowlist `EXCHANGE_ALLOWED_ORIGINS`; allowlist `redirect_uri` `OAUTH_ALLOWED_REDIRECT_URIS`, по умолчанию `<origin>/fah-console/`, чужой — `403 redirect_uri_forbidden`, пустой allowlist fail-closed) |
 | `vite.config.ts` | `base: BASE_PATH`, alias `libsodium-wrappers` на CJS-сборку |
 | `fah.config.yml` | identity-карта owner + repos (справочно, код использует TS-константы `src/config.ts`) |
 | `.github/workflows/ci.yml`, `deploy.yml` | CI и деплой на GitHub Pages |
@@ -83,8 +84,9 @@
   (`src/auth/fetchTimeout.ts`): его импортируют и используют OAuth
   (`auth/oauth.ts`, `auth/webFlow.ts`), шина (`eventBus.ts`), дашборд
   (`githubDashboard.ts`), ключи (`keyVault.ts`), issue/репо-задачи
-  (`issueTasks.ts`, `repositoryTasks.ts`), прогоны (`runs.ts`), test-user
-  (`testUser.ts`) и runbook (`runbook.ts`).
+  (`issueTasks.ts`, `repositoryTasks.ts`), статус создания репо
+  (`createRepoStatus.ts`), прогоны (`runs.ts`), test-user (`testUser.ts`) и
+  runbook (`runbook.ts`).
   `fetchSignal` комбинирует таймаут с пользовательским `AbortSignal`;
   таймаут даёт `DOMException` с именем `TimeoutError`, распознаётся
   `isTimeoutAbort`.
@@ -118,8 +120,9 @@ npm run preview         # vite preview с base /fah-console/
 npm run test:e2e        # Playwright smoke (нужен браузер/PLAYWRIGHT_CHROMIUM_EXECUTABLE)
 ```
 
-Живая сверка на `origin/main` (`63f4158`, 2026-12-28): `npx vitest run`
-(с symlinked `node_modules`) → **36 test files, 837 tests passed**.
+Живая сверка на `origin/main` (`1223ca7`, 2026-12-29): `npx vitest run`
+(с symlinked `node_modules`) → **38 test files, 852 tests passed**;
+`python3 -m unittest discover -s tests` → **7 tests OK**.
 `npm run test:e2e` в этой проверке не запускался (нужен Chromium).
 Число тестов меняется с PR — сверяйте `npm test` на live main, а не
 копируйте из гайда.
@@ -128,15 +131,16 @@ npm run test:e2e        # Playwright smoke (нужен браузер/PLAYWRIGHT
 
 - `.github/workflows/ci.yml` — `CI`: `pull_request` и
   `workflow_dispatch`; `permissions: contents: read`; concurrency с
-  cancel-in-progress; Node 22; шаги `npm ci`, `npm test`,
-  `npm run typecheck`, `npm run build`; timeout 20 мин.
+  cancel-in-progress; Node 22; шаги `npm ci --no-audit --no-fund`, `npm test`,
+  `npm run typecheck`, `npm run build`; timeout 20 мин. `uses:` в `ci.yml` и
+  `deploy.yml` запинены на полные 40-hex SHA (guard `src/workflowPins.test.ts`).
 - `.github/workflows/deploy.yml` — `Deploy to GitHub Pages`
   (harness-managed `pages-deploy v1`, шаблон живёт в `fah-core`):
   `push: branches [main]` и `workflow_dispatch` (job'ы выполняются
   только для main); build: `typecheck`, `test:coverage`, `build`, проверка
   `dist/index.html` (не `/src/main.tsx`, содержит `/fah-console/`),
-  `upload-pages-artifact@v3`; deploy: `configure-pages@v5`
-  (`enablement: true`) и `deploy-pages@v4`. Переключение
+  `upload-pages-artifact` (`v3.0.1`, 40-hex SHA); deploy: `configure-pages`
+  (`v5.0.0`, `enablement: true`) и `deploy-pages` (`v4.0.5`, 40-hex SHA). Переключение
   `build_type=workflow` для нового target — разовый шаг оператора (PAT),
   далее его держит `manage / settings`.
 

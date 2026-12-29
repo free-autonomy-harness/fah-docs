@@ -25,7 +25,8 @@
   (Harness², `ab_report`, `probe_budget`, `candidate_report`), не target-код
   агента; задачи и надзор — в `fah-core` (`target:fah-shell`).
 - `fah-docs` — документация harness (этот репозиторий).
-- target (прод — `fain`, `console` (`fah-console`); `sandbox`/`lab` удалены
+- target (прод — `fain`, `console` (`fah-console`), `influencer`,
+  `integrations` (`fah-connection`), `work`; `sandbox`/`lab` удалены
   2026-12-09, их манифесты архивные `enabled: false`) — код, PR и `SPEC.md`;
   локальных harness-issues там быть не должно.
 - служебный лист `fah-chronicle` — не target: создаётся `manage / repo-new`
@@ -33,10 +34,13 @@
   первого issue/манифеста — CV123), `homepage` = Pages URL (CV124); пишет в
   него только доверенные PR из `fah-core`. Отдельные target-листы с
   манифестами: `fah-proxy` (owner-only Cloudflare Worker прокси org
-  variables/secrets, PROXY_V1) и `oauth-worker-tool` (`dev-oauth`, серверный
-  Cloudflare Worker для OAuth).
-- `fah-connection` — шина подключаемых модулей; она не является target и не
-  получает агентский write-доступ.
+  variables/secrets, PROXY_V1), `oauth-worker-tool` (`dev-oauth`, серверный
+  Cloudflare Worker для OAuth), `fah-shell`, `fah-docs`, `fah-verify`,
+  `fah-manage-settings`, `nyad`.
+- `fah-connection` — шина подключаемых модулей; target-лист `integrations`
+  (alias `integrations`, `founding_issue: 76`, `require_native_ci: false`,
+  `require_external_verify: false`), но агентского write-доступа к ядру не
+  получает.
 
 ## Цепочка
 
@@ -66,9 +70,12 @@
    - `run_chain.py` по очереди запускает Hermes в Docker (`--init`, без PID 1
      warning) для каждого маршрута;
    - workspace сбрасывается перед попыткой; ключ передаётся только в свой контейнер;
-   - harness сам запускает обязательные read-only **explore** до вызова модели и
-     **review** итогового diff; дополнительные вызовы идут через atomic queue
-     `.harness-subagents/` с route deadline (оставшееся время main route);
+   - harness сам запускает read-only **explore** до вызова модели
+     (best-effort: `EXPLORE_MAX_SECONDS = 600`, зависший/пустой explore не
+     валит маршрут) и обязательный **review** итогового diff (нужен `completed`
+     + `PASS`, иначе `independent review rejected patch`); дополнительные вызовы
+     идут через atomic queue `.harness-subagents/` с route deadline (оставшееся
+     время main route);
    - при nonzero Hermes диагностика читается из `usage-<route>.json` (failure,
      api_calls, duration, turn_exit_reason), а не из хвоста stderr с обрывком prompt;
    - память: рабочая очередь — shadow (snapshot читается только в `memory.json`,
