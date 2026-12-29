@@ -475,8 +475,11 @@ github-issue-sync: missing-secrets
 
 Первая строка — рендер события `console`-consumer'ом. `telegram` без
 `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` даёт `missing-secrets`; остальные
-неподписанные/без секретов модули тоже видны с `missing-secrets` или
-`disabled` (`telegram-digest`), событие при этом уже в store. Повтор с тем же `id`:
+подписчики без секретов (`hello-export`, `webhook-notify`,
+`github-issue-sync` — на `daily_digest` подписаны все) тоже видны с
+`missing-secrets` (их `required_secrets` не выставлены в окружении), а
+выключенный `telegram-digest` — `disabled`; событие при этом уже в store.
+Повтор с тем же `id`:
 
 ```text
 event-store: duplicate
