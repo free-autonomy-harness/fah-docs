@@ -7,7 +7,7 @@
 репозитория; якоря и внешние http(s) не проверяются; Markdown в ``.github``
 сканируется, а ``.pytest_cache`` — нет; нумерация CVxx в
 ``guides/CAPABILITIES.md`` непрерывна, упорядочена и начинается с CV01;
-каждый из шести обязательных гайдов (``REQUIRED_GUIDES``) обязан
+каждый из девяти обязательных гайдов (``REQUIRED_GUIDES``) обязан
 существовать как файл — отсутствие любого fail-closed роняет проверку
 даже без ссылок на него (паритет со старым ``Guides exist`` в ``ci.yml``).
 
@@ -30,6 +30,9 @@ EXPECTED_REQUIRED_GUIDES: tuple[str, ...] = (
     "guides/agent-guide-work.md",
     "guides/agent-guide-verify.md",
     "guides/agent-guide-manage-settings.md",
+    "guides/agent-guide-console.md",
+    "guides/agent-guide-proxy.md",
+    "guides/agent-guide-chronicle.md",
     "guides/security.md",
     "guides/spec-flow.md",
 )
@@ -45,7 +48,7 @@ def capabilities_table(numbers: list[int]) -> str:
 class Fixture:
     """Временный «репозиторий»: CAPABILITIES.md + обязательные гайды + файлы.
 
-    ``guides=None`` (по умолчанию) — все шесть обязательных гайдов
+    ``guides=None`` (по умолчанию) — все девять обязательных гайдов
     присутствуют; передайте список — только эти (``[]`` — ни одного),
     чтобы тесты отсутствия собирали свой набор.
     """
@@ -291,7 +294,7 @@ class RequiredGuidesTest(unittest.TestCase):
 
     def test_all_required_guides_present_ok(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            # Фикстура по умолчанию создаёт все шесть гайдов.
+            # Фикстура по умолчанию создаёт все девять гайдов.
             root = make_root(Path(tmp), {"README.md": "ок\n"})
             self.assertEqual(check(root), [])
 
@@ -307,7 +310,7 @@ class RequiredGuidesTest(unittest.TestCase):
                     self.assertIn("обязательный гайд не найден", problems[0])
 
     def test_missing_multiple_required_guides_reported(self) -> None:
-        # Группа из ревью (security + spec-flow) и все шесть сразу.
+        # Группа из ревью (security + spec-flow) и все девять сразу.
         groups = [
             ("guides/security.md", "guides/spec-flow.md"),
             EXPECTED_REQUIRED_GUIDES,

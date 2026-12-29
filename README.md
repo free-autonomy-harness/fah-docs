@@ -77,6 +77,18 @@ Target-репозиторий harness; задачи и надзор — в `fah-
   `repo@sha`, изолированное исполнение и коннекторы/модули
   (`telegram`, `webhook-notify`, `github-issue-sync`, `hello-export`,
   `telegram-digest`, `console`).
+- [`agent-guide-console.md`](guides/agent-guide-console.md) — `fah-console`:
+  веб-консоль на GitHub Pages, capability-модель и гость, OAuth web flow,
+  live-дашборд, key vault (`crypto_box_seal`), прогоны/audit, test-user, шина,
+  таймауты 20 с и отмена запросов, команды `npm test`/`typecheck`/`build`.
+- [`agent-guide-proxy.md`](guides/agent-guide-proxy.md) — `fah-proxy`:
+  Cloudflare Worker `PROXY_V1`, owner-only маршруты variables/secrets,
+  owner+org-admin auth, sealed box, `DEPLOYMENT_SALT`, Durable Object
+  rate-limit, audit и ошибки, `npm test`, `wrangler dev/deploy`.
+- [`agent-guide-chronicle.md`](guides/agent-guide-chronicle.md) —
+  `fah-chronicle`: сгенерированные данные хроники (`YYYY-MM/*.md`,
+  `index.html`) и источник в `fah-core/scripts/chronicle.py` (`day`/`site`/
+  `sync`, `DAY_MARKER` v2, audit badge, premerge gate); руками не правится.
 
 Тематические гайды:
 
@@ -104,9 +116,9 @@ python scripts/check_docs.py
 ссылка должна существовать внутри репозитория и не может выходить за его
 корень. Скрипт также проверяет, что CVxx в `guides/CAPABILITIES.md` идут
 непрерывно и упорядоченно от `CV01`; строки внутри fenced code игнорируются.
-Он fail-closed проверяет существование обязательных гайдов
-`guides/agent-guide-core.md`, `guides/agent-guide-work.md`,
-`guides/agent-guide-verify.md`, `guides/agent-guide-manage-settings.md`,
+Он fail-closed проверяет существование девяти обязательных гайдов —
+семи `guides/agent-guide-<repo>.md` (`core`, `work`, `verify`,
+`manage-settings`, `console`, `proxy`, `chronicle`), а также
 `guides/security.md` и `guides/spec-flow.md` — отсутствие любого роняет
 проверку, даже без ссылок на него.
 Те же команды выполняет native `test` workflow на PR и в `main`; сетевые
