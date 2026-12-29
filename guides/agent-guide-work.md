@@ -45,10 +45,13 @@ Watchdog простоя маршрута: раз в минуту (`HEARTBEAT_SEC
 - `scripts/fetch_issue.py` — промпт из issue + state + команды verify;
   `--verify-json` передаёт секцию проверок из манифеста в промпт.
 
-## Субагенты (обязательные explore / review)
+## Субагенты (explore / обязательный review)
 
-- До основного вызова — read-only **explore**; после изменений — независимый
-  **review** итогового diff. Оба обязательны; finish без них блокируется.
+- До основного вызова — read-only **explore** (best-effort: потолок
+  `EXPLORE_MAX_SECONDS=600`, при ошибке/таймауте маршрут идёт дальше без него,
+  fail-open). После изменений — независимый **review** итогового diff:
+  обязательный гейт — без статуса `completed` и `PASS` в первой строке патч
+  отклоняется (`independent review rejected patch`).
 - Дополнительные вызовы — через atomic queue `.harness-subagents/<id>/`
   (запись tmp + rename, уникальные id, namespace request/response). Ответы
   прошлых routes не принимаются (stale response).

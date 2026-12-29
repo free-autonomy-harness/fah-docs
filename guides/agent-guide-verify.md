@@ -21,8 +21,9 @@ commit status `external/verify` на head проверяемого PR. Перв�
 | `scripts/meta_review.py` | независимый LLM-ревьюер meta-edit / kernel / manual-channel |
 | `scripts/review_streams.py` | потоки ревью, выбор потока, lease-схема (единый источник правды) |
 | `scripts/stream_lease.py` | CLI захвата и освобождения lease потока |
-| `scripts/nvidia_key.py` | выбор ИМЕНИ NVIDIA-ключа Q2 по `fah.config.yml` |
-| `review/*.md` | промпты ревьюера (meta-edit, kernel, target-register, manual-channel) |
+| `scripts/nvidia_key.py` | выбор ИМЕНИ ключа по `fah.config.yml`: `--queue issue/service` (NVIDIA Q1/Q2) или `--chain review` (явный `REVIEW_API_KEY` → `review.key_chain`) |
+| `scripts/harness2_review.py` | движок Harness² meta-review (параллельные кандидаты + assembler) |
+| `review/*.md` | промпты ревьюера (meta-edit, kernel, target-register, manual-channel, `strategy_*.md`, `meta_review_assembler_prompt.md`) |
 | `.github/workflows/verify.yml` | `verify-patch`, `verify-ref`, `verify-live` |
 | `.github/workflows/meta-review.yml` | `verify / meta-review` |
 | `.github/workflows/ci.yml` | нативный CI |
@@ -148,10 +149,11 @@ mismatch или ошибка → fail; в лог попадает только m
 ### Harness² meta-review (review.harness2)
 
 Схема «N кандидатов параллельно + assembler» для meta-review (план
-fah-verify#77), декларативная и выключенная по умолчанию:
+fah-verify#77), декларативная, с opt-out через `enabled: false`:
 
 - `fah.config.yml` → `review.harness2` (fah-verify#79, merged 2026-12-27):
-  `enabled: false` (включение — осознанное действие владельца),
+  `enabled: true` (включено владельцем в fah-verify#89, merged 2026-12-29;
+  opt-out — `enabled: false` в файле или `REVIEW_HARNESS2_ENABLED=0`),
   `candidates: 2`, `min_candidates: 1`, `candidate_streams: [1, 2]`,
   `assembler_stream: 3` (отдельный поток, не входит в кандидаты),
   `strategies: [focused, adversarial]`, `memory_modes: [retrieved, baseline]`,
@@ -165,7 +167,10 @@ fah-verify#77), декларативная и выключенная по умо
   неизвестное имя/мусор → `StreamConfigError`. При `enabled: false` секция
   валидируется, но движок не включается.
 - Движок (параллельные кандидаты + assembler, `meta-review-result.json`)
-  живёт в PR fah-verify#81 (на 2026-12-27 ещё open).
+  смержен: fah-verify#81 (`0a3869d`, merged 2026-12-28), код —
+  `scripts/harness2_review.py` (`run_harness2_review`, `enabled_config`,
+  `harness2_enabled`), стратегии/промпт assembler'а — `review/strategy_*.md`
+  и `review/meta_review_assembler_prompt.md`; вызывает его `scripts/meta_review.py`.
 - Отчётность — fah-shell#81 (merged `d277115`): `scripts/meta_review_report.py`
   читает `meta-review-result.json` (схема `harness2-review-report/v1`,
   `harness2: null` → `disabled/absent`, битый/противоречивый блок → fail-closed
@@ -206,8 +211,10 @@ SubQ-маршрутов/ключей нет (убраны 2026-12-21), workflow 
 2. Шаг workflow «Select reviewer key (declarative chain)» передаёт
    `scripts/nvidia_key.py` декларативную цепочку review:
    `python scripts/nvidia_key.py --chain review --config fah.config.yml --discriminator "$PR_NUMBER"`.
-3. Selector: явный алиас `VERIFY_NVIDIA_API_KEY` приоритетен, если задан;
-   иначе динамическая ротация чётных `NVIDIA_API_KEY_2/4/6…` (стабильно по
+3. Selector: сперва явный `REVIEW_API_KEY` (первый override в
+   `select_review_key_name`), затем `review.key_chain`; для записи `nvidia`
+   явный алиас `VERIFY_NVIDIA_API_KEY` приоритетен, если задан; иначе
+   динамическая ротация чётных `NVIDIA_API_KEY_2/4/6…` (стабильно по
    `PR_NUMBER`: `index = discriminator % len(candidates)`).
 4. Fallback Q2 → Q1 запрещён: service-очередь никогда не берёт
    `NVIDIA_API_KEY` или нечётный ключ; нет подходящего ключа — явная ошибка.

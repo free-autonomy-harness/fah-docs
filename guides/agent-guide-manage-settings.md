@@ -52,7 +52,7 @@ GitHub `fah-manage-settings` (декларативная настройка ор
 2. Для каждой открытой `harness:task` создаёт в целевом репо ветку
    `harness/issue-<номер>` от default branch, если её нет.
 3. Для закрытых задач с `harness:done` удаляет такую ветку.
-4. При отсутствии открытых задач — `no harness:task issues; nothing to do`, exit 0.
+4. При отсутствии открытых задач — `no harness:task issues in <task_repo>; nothing to do`, exit 0.
 5. Синхронизирует Pages `build_type: workflow` для репозиториев с `pages.enabled`.
 
 Запуск: `workflow_dispatch` или по cron каждые 30 минут. Перед применением
