@@ -6,7 +6,7 @@
 модулей — `connectors/telegram/send.py`: `repository_dispatch` типа
 `harness-event` сначала пишет событие в `data/events.jsonl`, затем запускает
 подписчиков из `modules.json`. Шина работает в порядке store-first. Факты
-сверены с live `main` `b177925` (2026-12-27).
+сверены с live `main` `9e37fdc` (2026-12-29).
 
 ## Где что лежит
 
@@ -17,10 +17,11 @@
 | `fah_connection/bus.py` | store-first `EventBus.publish`, доставка модулям, delivery-ledger и ack-журнал; CLI `python -m fah_connection.bus` |
 | `fah_connection/durable_store.py` | durable commit+push event-store и delivery-ledger для GitHub Actions (`GitEventStore`/`GitLedger`), CLI `append`/`commit-ledger` |
 | `fah_connection/manifest.py` | строгая валидация `module.yml` (контракт ядра) |
-| `fah_connection/modules.py` | валидация `modules.json`, `ModuleRegistry`, `secret_values_from_env`, fail-closed чтение файлов |
-| `fah_connection/executor.py` | изолированный запуск entrypoint/healthcheck: subprocess, таймауты, минимальный env, группа процессов |
+| `fah_connection/modules.py` | валидация `modules.json`, `ModuleRegistry`, `secret_values_from_env` (только секретоподобные имена СЕКРЕТ/TOKEN/KEY/PASSWORD/AUTH/CREDENTIALS/BEARER длиной ≥8), fail-closed чтение файлов |
+| `fah_connection/executor.py` | изолированный запуск entrypoint/healthcheck: subprocess, таймауты (30 с/5 с), минимальный env, группа процессов, bounded stdout/stderr (`MAX_OUTPUT_CHARS = 1 MiB`) |
 | `fah_connection/sources.py` | загрузка внешних pinned-модулей `repo@sha` (40-hex), кэш вне дерева, `FAH_MODULE_FETCH_TOKEN` |
-| `fah_connection/console.py` | console-consumer и UI-view реестра (`--view`), bounded чтение stdin |
+| `fah_connection/stdio.py` | bounded stdin для entrypoint-модулей: `DEFAULT_STDIN_LIMIT = 1 MiB`, `read_event_stdin`, `StdinEventTooLarge` (импортируют telegram/github-issue-sync/hello-export/webhook-notify) |
+| `fah_connection/console.py` | console-consumer и UI-view реестра (`--view`), собственный bounded `read_stdin_event` (`MAX_STDIN_EVENT_BYTES = 1 MiB`) |
 | `fah_connection/errors.py` | общие ошибки контракта `RegistryValidationError`/`ManifestError` |
 | `modules.json` | канонический реестр `{version: 1, modules: [...]}` (6 записей) |
 | `module.yml` | манифест модуля `console` (kind `ui`) |
@@ -314,17 +315,17 @@ entrypoint и healthcheck запускается отдельным subprocess-�
   (`limit + 1`), превышение — `StdinEventTooLarge` (подкласс `ValueError`,
   фиксированное сообщение без эха, exit 2); некорректный JSON/не-объект —
   exit 2. `--healthcheck` — exit 0/1.
-- Комментарии в `console.py` ссылаются на `fah_connection/stdio.py`, но на
-  live `main` такого файла нет: фактическое чтение stdin — `read_stdin_event`
-  в `console.py`.
+- Комментарии в `console.py` ссылаются на `fah_connection/stdio.py`; модуль
+  теперь есть (`read_event_stdin`, PR #26), но `console.py` оставил свой
+  дублирующий `read_stdin_event` (`MAX_STDIN_EVENT_BYTES = 1 MiB`).
 
 ## Устаревшее (не использовать)
 
 - Старое имя `harness-integrations` заменено на `fah-connection` (CV156,
   редиректит); каноническое — `fah-connection`.
-- `fah_connection/stdio.py` (упоминается в комментариях `console.py`) на live
-  `main` отсутствует — не импортировать и не ссылаться на него как на модуль;
-  bounded-stdin живёт в `console.py` (`read_stdin_event`).
+- `fah_connection/stdio.py` есть на live `main` (`read_event_stdin`,
+  `DEFAULT_STDIN_LIMIT = 1 MiB`); `console.py` по-прежнему использует свой
+  `read_stdin_event`.
 - Push durable-коммитов в `main` не работает (GH006: main защищён) — только
   ветка `event-store`; bypass branch protection не использовать.
 - `fah_connection/durable_store.py` и `data/events.jsonl.delivery/*.corrupt`,
@@ -344,7 +345,7 @@ python3 -m unittest discover -s tests -v
 python3 -m unittest discover -s connectors/telegram -p 'test_*.py' -v
 ```
 
-На live `main` `b177925` (2026-12-27): `Ran 409 tests` — `OK`, плюс
+На live `main` `9e37fdc` (2026-12-29): `Ran 481 tests` — `OK`, плюс
 `Ran 20 tests` — `OK` для Telegram-коннектора. Тесты используют временные
 модули, локальные временные git-репозитории для loader и mock
 HTTP/sleep: секретов и сети не требуют. `requirements.txt`: `PyYAML>=6.0,<7`.

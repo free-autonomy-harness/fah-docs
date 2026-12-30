@@ -3,7 +3,7 @@
 Компактный рабочий справочник по Cloudflare Worker `fah-proxy`
 (лист `PROXY_V1` в `free-autonomy-harness/fah-proxy`). Первичные
 источники правды — merged код и тесты репозитория (на момент сверки live
-main — `703bb75`, 2026-12-28); README содержит историю PR1–PR3c, этот
+main — `703bb75`, 2026-12-23); README содержит историю PR1–PR3c, этот
 справочник фиксирует текущее состояние. Owner-only: прокси org-level
 GitHub Actions variables/secrets для `fah-console`; секреты никогда не
 видит в открытом виде (в браузере sealed box).
@@ -36,9 +36,9 @@ GitHub Actions variables/secrets для `fah-console`; секреты никог
 - Несколько слитых `Authorization` (Workers склеивает через `, `) —
   `400`; `Basic`/`token`/`Bot`, токены `ghs_`/`ghr_` (installation и
   refresh), управляющие символы — `401 unauthorized`.
-- `GET /user` с пользовательским токеном: тип `User`, числовой `id`
-  строго равен `OWNER_USER_ID` (numeric GitHub user id, не логин) —
-  иначе `401 not_owner`.
+- `GET /user` с пользовательским токеном: тип `User` (иначе `401
+  unauthorized`), числовой `id` строго равен `OWNER_USER_ID` (numeric
+  GitHub user id, не логин) — иначе `401 not_owner`.
 - Scope-политика: если GitHub прислал `X-OAuth-Scopes`, допустим только
   `read:org`; любой другой scope → `403 insufficient_scopes`.
   Fine-grained токены могут не присылать заголовок — решает org-check.

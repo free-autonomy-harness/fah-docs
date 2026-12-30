@@ -4,7 +4,7 @@
 `fah-shell` — Python/bash-оболочке рекурсии Harness², A/B-анализа и памяти
 уроков. Это **не** веб-приложение и не копия `fah-core`: dispatch, publish,
 guard и очередь задач остаются в core; задачи и надзор — в `fah-core`
-(`target:fah-shell`). Факты сверены с live `main` `ad4249b` (2026-12-28).
+(`target:fah-shell`). Факты сверены с live `main` `e0920dc` (2026-12-29).
 
 ## Где что лежит
 
@@ -178,9 +178,13 @@ seed}`, дубли id запрещены), каждая задача гоняе�
 `meta.json` с `verify.verdict` `pass|fail`) и опциональным `assembler/`
 (`meta.json` с моделью, отличной от обеих кандидатных, `decision.md` с
 `DECISION: own_version`, `patch.diff`). Пишет `candidate_report.json` (схема
-`harness2-candidate-report/v1`) и `candidate_report.md`; решение —
-`own_version`, патчи только измеряются/хешируются, не исполняются, сети нет.
-CLI: `--run-dir DIR --out DIR`.
+`harness2-candidate-report/v1`) и `candidate_report.md`: контрактный
+`DECISIONS = ("own_version",)`, при отсутствии/конфликте/неподдерживаемом
+`DECISION` — детерминированный fallback (`verify pass > fail`, attempts,
+размер патча, имя кандидата) с полями `decision_source = "fallback"` и
+`fallback_decision`; аддитивный блок `comparison` (A/B/assembler) при
+неизменной схеме. Патчи только измеряются/хешируются, не исполняются, сети
+нет. CLI: `--run-dir DIR --out DIR`.
 
 `meta_review_report.py`: pure-reader по `meta-review-result.json` (схема
 `harness2-review-report/v1`, `--result` по умолчанию `-` — stdin, `--out
@@ -302,7 +306,7 @@ bash -n scripts/harness2_lab.sh
 bash scripts/harness2_lab.sh path
 ```
 
-На live `main` `ad4249b` (2026-12-28): `Ran 1041 tests`, `OK (skipped=2)` —
+На live `main` `e0920dc` (2026-12-29): `Ran 1171 tests`, `OK (skipped=2)` —
 пропущены `SchemaParityTest` без `HARNESS_WORK_CHECKOUT` и тест живого
 снапшота (`memory/` не входит в репозиторий). `requirements.txt` пинит
 `PyYAML==6.0.5`.
