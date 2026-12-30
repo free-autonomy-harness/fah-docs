@@ -201,7 +201,7 @@ Actions → Variables** (если ниже не сказано иное).
 | `HARNESS_META_EDIT_PAUSE=true` | **Задаётся не в fah-core**, а в `fah-manage-settings`; merger читает её только там (`harness-edit-merge`, `kernel-merge`), `fah-work` её не читает. Значение `true` запрещает `manage / harness-edit-merge` слить PR мета-редактора | снять `true` во всех заданных местах. Не задана = не на паузе; ошибка чтения или значение кроме `true`/`false` = merge запрещён (fail-closed) |
 | `WATCHDOG_MINUTES` (число) | резервный watchdog (hard limit): если `harness:active` завис и notify потерян, после N минут снимаются active/task/continue и ставится `harness:failed` (`core/scripts/dispatch.py`). С `7283d41` — только резерв: основной сброс зависшего active делает idle-watchdog по heartbeat, см. `HARNESS_ACTIVE_IDLE_MINUTES` ниже | default **450**; обычно менять не нужно. Удаление переменной возвращает default в `core/.github/workflows/dispatch.yml` |
 | `HARNESS_ACTIVE_IDLE_MINUTES` (число) | idle-watchdog (`7283d41`): у `harness:active` нет свежего heartbeat в progress-комментарии (`heartbeat_at`) дольше N минут → снимаются active/task/continue, ставится `harness:failed`, слот освобождается. Вернуть issue после сброса — `/harness retry` (или лейбл `harness:task`) | default **90** (запас на длинные модельные вызовы, выбросы до 90 мин по CV108); некорректное или неположительное значение → default. Оговорка: health heartbeat может освежать метку и маскировать зомби-агента — настоящий `last_activity` из run_chain в работе |
-| `HARNESS_PROBE_BUDGET` (число) | максимум probe-прогонов (`playbook`/`retrieved`) на пакет A/B; сейчас заведено **50** (2026-12-06). `fah-shell/scripts/probe_budget.py`: превышение = exit 1, новые пробы не запускать | это гейт отчёта, **сам dispatch он не останавливает**. Нет переменной и `--budget`, нет доступа или значение не число = exit 2 (fail-closed) |
+| `HARNESS_PROBE_BUDGET` (число) | максимум probe-прогонов (`playbook`/`retrieved`/`full`) на пакет A/B; сейчас заведено **50** (2026-12-06). `fah-shell/scripts/probe_budget.py`: превышение = exit 1, новые пробы не запускать | это гейт отчёта, **сам dispatch он не останавливает**. Нет переменной и `--budget`, нет доступа или значение не число = exit 2 (fail-closed) |
 
 **`core / resume` — не точечная кнопка одной issue.** Он ставит
 `HARNESS_PAUSED=false`, `HARNESS_DRY_RUN=false`, `HARNESS_FAILURES=0`, сбрасывает
@@ -240,8 +240,9 @@ merge не пройдёт, а не пройдёт «тихо». **Обновле
    Нет ключа → check run `meta-review` = failure с «reviewer unavailable»,
    merger не сливает (`verify/README.md`). **2026-12-08: kimi отвечает пусто
    (живой факт — verdict «unavailable: NVIDIA API returned an empty answer»);
-   у ревьюера нет fallback-цепочки, поэтому `REVIEW_MODEL` выставлен
-   `minimaxai/minimax-m3.1-flash`** (fah-verify + fah-manage-settings).
+   у ревьюера теперь потоковая цепочка `review.streams` и fallback
+   `REVIEW_FALLBACK_MODELS` (default Nemotron), а на 2026-12-08 `REVIEW_MODEL`
+   был выставлен `minimaxai/minimax-m3.1-flash`** (fah-verify + fah-manage-settings).
     **2026-12-11: `REVIEW_MODEL=z-ai/glm-5.3-flash`** (fah-verify +
     fah-manage-settings) — minimax на kernel PR `fah-core#59` дважды дал unavailable
     (finish_reason=length при max_tokens 8192, затем read timeout при 16384);
@@ -393,13 +394,13 @@ dry-run, каждая пара — одна задача, два issue с мар
 |---|---|
 | `pairs_file` | YAML/JSON манифест со списком пар (см. `scripts/ab_batch.yml`); по умолчанию `scripts/ab_batch.yml` |
 | `pairs` override | строка `pair11=46:47,pair12=70:71` — перебивает `pairs` из манифеста; несовместим с `create_issues=true` (fail-fast в валидации) |
-| `model_route` | маршрут модели для pin, напр. `glm-5.3-flash-nvidia` |
+| `model_route` | маршрут модели для pin (default `nemotron-super-vl-nvidia`) |
 | `target` | alias целевого проекта (по умолчанию `fain`) |
 | `max_pairs` | максимум пар за один запуск (`--max-pairs`) |
 | `dry_run` | `HARNESS_DRY_RUN=true` на время батча; merge запрещён для A/B issue пары, обычные задачи остаются live; `--no-dry-run` выключает; по умолчанию включён |
 | `create_issues=true` | для `new_pairs`: ищет `<!-- ab-pair:pairN -->`, переиспользует/переоткрывает issue, не ставит `harness:task`, не дублирует; несовместимо с `pairs` override |
 | `max_new_pairs` (поле манифеста / `--max-new-pairs N`, НЕ input workflow) | потолок числа пар, **создаваемых** через `create_issues=true` за один запуск (`580e2fe`, 2026-12-12); без него создаются все `new_pairs` манифеста. Инцидент 12-12: create-issues создал сразу все pair17–53, лишние закрыты (62 + 12 issue) |
-| `slot_wait_seconds` | сколько ждать свободный слот при `harness:active` (0 = сразу `slot_busy`). Ожидание идёт **отдельным шагом workflow до выдачи App-токена** (`ab_batch.py --wait-only` на `GITHUB_TOKEN`, `issues: read`; exit 0 = свободен, 3 = занят) — TTL App-токена (1 ч) на ожидание не тратится; `> 2700` (45 мин) → warning в логе и `report.warnings` |
+| `slot_wait_seconds` | сколько ждать свободный слот при `harness:active` (0 = сразу `slot_busy`). Ожидание идёт **отдельным шагом workflow до выдачи основного App-токена** (`ab_batch.py --wait-only` на `GH_TOKEN=github.token`; для lease `HARNESS_SLOT_LEASE` — `APP_ID`/`APP_PRIVATE_KEY`, скрипт сам выпускает свежий App-токен с авто-refresh; exit 0 = свободен, 3 = занят) — TTL основного App-токена (1 ч) на ожидание не тратится; `> 2700` (45 мин) → warning в логе и `report.warnings` |
 | `confirm=run-ab` | обязательный флаг подтверждения запуска |
 
 ### 1 ключ = 1 слот
@@ -416,10 +417,13 @@ A/B запускает агентов напрямую, минуя dispatch-сл
 
 С `5f5ad91` (TTL-фикс, 2026-12-12) порядок шагов в `core / ab-batch` такой:
 
-1. **Wait for free slot** — отдельный шаг **до** App-токена и без него, на
-   `GITHUB_TOKEN` (`permissions: issues: read`): `ab_batch.py --wait-only`
-   (exit 0 = слот свободен, 3 = занят после ожидания). App-токен на время
-   ожидания не выпускается.
+1. **Wait for free slot** — отдельный шаг **до** основного App-токена:
+   `GH_TOKEN=github.token` (`permissions: issues: read`), а для lease
+   (`HARNESS_SLOT_LEASE`, repository variable — встроенному token'у API даёт
+   403) передаются `APP_ID`/`APP_PRIVATE_KEY` и `ab_batch.py --wait-only`
+   сам выпускает свежий App-токен с авто-refresh (exit 0 = слот свободен,
+   3 = занят после ожидания). Основной App-токен на время ожидания не
+   выпускается.
 2. **App token** — выпускается после ожидания и покрывает только активную
    фазу (preflight → set variables → dispatch/poll → restore); его TTL 1 ч
    не съедается ожиданием слота (до фикса — инцидент 12-11, run `48832128829`:
@@ -886,9 +890,11 @@ parts, тот же effective лимит).
   `issue_llm`) при диспетче передаёт `llm=freellmapi` во вход `work / agent`.
   Без маркера — прежний NVIDIA-путь, ничего не меняется.
 - **`work / agent`** (`agent.yml`): при `llm=freellmapi` env на шаге агента —
-  `HERMES_BASE_URL` = repo variable `HARNESS_FREELLMAPI_BASE_URL` (default
-  `http://localhost:3001/v1`), `FREELLMAPI_KEY` = secret, `HERMES_CHAIN_FILE` =
-  repo variable `HARNESS_FREELLMAPI_CHAIN_FILE` (default
+  `HERMES_BASE_URL` = output шага роутера (`http://<docker-gateway>:3001/v1`,
+  если `HARNESS_FREELLMAPI_BASE_URL` пуст/loopback), иначе repo variable
+  `HARNESS_FREELLMAPI_BASE_URL`; `FREELLMAPI_KEY` = output unified key шага
+  роутера или secret `FREELLMAPI_KEY`; `HERMES_CHAIN_FILE` = repo variable
+  `HARNESS_FREELLMAPI_CHAIN_FILE` (default
   `scripts/model_chain.freellmapi.json`). Без маркера/input все три пустые —
   поведение побайтово прежнее.
 - **`run_chain.py`**: без `HERMES_BASE_URL` — прежние nvidia-маршруты. С ней
@@ -900,7 +906,8 @@ parts, тот же effective лимит).
   `OPENAI_API_KEY` (значение = ключ маршрута).
 - **Preflight** (`preflight_once.py`): без `HERMES_BASE_URL` — как раньше,
   NVIDIA API; с ней — `POST <base>/chat/completions`, ключ: `FREELLMAPI_KEY`,
-  иначе `NVIDIA_API_KEY`.
+  иначе `NVIDIA_API_KEY`; для прямых провайдеров `HARNESS_PREFLIGHT_KEY_ENV`
+  задаёт единственную `key_env` маршрута.
 - **Egress-allowlist** (`egress-allowlist.sh`): дополнительно разрешён только
   `host:port` из `HERMES_BASE_URL`.
 - **Subagent-монитор** (`run_agent.sh`): при `HERMES_BASE_URL` стартует через
