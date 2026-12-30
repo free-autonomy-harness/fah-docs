@@ -179,7 +179,10 @@ FSM: `task` → `active` → (publish/done) или `failed` → `blocked` (2 о�
 - `core / publish` (`publish/run.py`) при `requires_approval` dispatch'ит `meta-review` (fah-verify)
   и `manage / kernel-merge` (fah-manage-settings).
 - Гейты: `meta-review` = `success` на head SHA; `harness/verify` +
-  `external/verify` + нативный `test` = success; без immune-путей; kill
+  `external/verify` + нативный `test` = success; immune-пути
+  `manage-settings/`/`verify/` при `immune_review.enabled=true` (default) —
+  обязательный `Immune verdict: approve` Harness²-панели на exact head,
+  `enabled=false` — прежний hard ban; kill
   switches `HARNESS_META_EDIT_PAUSE` / `HARNESS_PAUSED` выключены; multi-file PR
   разрешён.
 - Контур недоступен → `harness:needs-approval` (ручной merge как fallback).

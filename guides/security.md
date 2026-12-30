@@ -37,7 +37,9 @@
 создают задачи со своими installation-токенами и имеют `author_association=NONE`.
 Чужие issue с этим лейблом отклоняются: queue-label снимается,
 ставится `harness:failed` и пишется комментарий. Шаблон issue не вешает
-`harness:task` автоматически — его ставит поддерживающий после проверки.
+`harness:task` автоматически; доверенному автору стартовый `harness:task`
+(доверенному боту — `harness:backlog`) выдаёт intake в `core / dispatch`
+(`scripts/intake_untriaged.py` / `intake_targeted_issues`), чужим — отказ.
 Команды `/harness …` в issue_comment дополнительно требуют ту же доверенную
 `author_association` комментария и не выполняются для PR. Bot/Bot-login (включая
 собственные progress/state comments) игнорируются на уровне workflow и parser,
@@ -71,17 +73,22 @@
     с лейблом `allow-assets` и лимитом 1 МБ;
   - max 300 файлов / 2 МБ патча / 20k строк;
   - gitleaks только по добавленным строкам staged diff (`--pipe`, v8.30.1 в publish/verify-pr workflows);
-- gitleaks в `work/agent` (ранний скан workspace до artifact);
+- gitleaks в `work/agent` (скан патча агента относительно base: добавленные строки через `gitleaks stdin` и изменённые бинарные файлы через `gitleaks dir`, до upload артефакта);
   - kernel paths core -> `requires_approval`: publish dispatch'ит независимый AI-review
     (`meta-review` в fah-verify) и `manage / kernel-merge` (`fah-manage-settings`) —
     merge только при зелёных гейтах (вердикт App ревьюера, `harness/verify` +
-    `external/verify` + нативный `test`, без immune-путей `manage-settings/`/`verify/`,
-    kill switches `HARNESS_META_EDIT_PAUSE`/`HARNESS_PAUSED` выключены); при недоступности
-    контура — fallback на `harness:needs-approval`. Выключатель: `HARNESS_KERNEL_AUTO_MERGE=false`.
+    `external/verify` + нативный `test`, kill switches
+    `HARNESS_META_EDIT_PAUSE`/`HARNESS_PAUSED` выключены); immune-пути
+    `manage-settings/`/`verify/` при `immune_review.enabled=true` (default) не
+    отклоняются по пути, а требуют обязательной Harness²-панели и строки
+    `Immune verdict: approve` в summary `meta-review` на exact head
+    (fah-verify#96, fah-manage-settings#676); `immune_review.enabled=false`
+    возвращает прежний hard ban. При недоступности контура — fallback на
+    `harness:needs-approval`. Выключатель: `HARNESS_KERNEL_AUTO_MERGE=false`.
 
 ## Ключи моделей
 
-- Ключи лежат только в GitHub Secrets `fah-work`.
+- Ключи лежат в GitHub Secrets (org-level, selected: `fah-work`, `fah-verify`, `fah-core`).
 - Wrapper передаёт в контейнер только ключ текущего маршрута через env-file
   mode 0600; файл удаляется после запуска.
 - В логах ключи редактируются.
@@ -132,6 +139,6 @@
 
 ## TODO
 
-- [x] gitleaks в `work/agent` (ранний скан workspace).
+- [x] gitleaks в `work/agent` (скан патча агента относительно base).
 - [x] egress allowlist для контейнера (iptables в entrypoint).
 - [ ] phase 3: подпись/аттестация артефактов, если понадобится.

@@ -95,7 +95,11 @@ GitHub `fah-manage-settings` (декларативная настройка ор
   fail-closed.
 - `manage / kernel-merge` — сливает kernel PR в `fah-core` при ВСЕХ гейтах:
   `meta-review` = success, `harness/verify` + `external/verify` +
-  нативный `test` = success, без immune-путей, kill switches выключены.
+  нативный `test` = success, kill switches выключены; immune-пути
+  `manage-settings/`/`verify/` при `immune_review.enabled=true` (default) —
+  только с `Immune verdict: approve` Harness²-панели на exact head (иначе
+  deferral), при `enabled=false` — hard ban (fah-manage-settings#676,
+  fah-verify#96).
   Actor-гейт: автоматический `repository_dispatch` — только от бота
   `free-autonomy-harness-bot`; ручной запуск — только от `HARNESS_OPERATOR`.
 
