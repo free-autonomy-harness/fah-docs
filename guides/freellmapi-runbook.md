@@ -139,7 +139,8 @@ Settings → Secrets and variables → Actions репозитория `fah-work`
    цепочка вместо `scripts/model_chain.freellmapi.json`.
 
 `NVIDIA_API_KEY` и `HARNESS_KEY_SLOTS` не трогать: слоты считаются по
-NVIDIA-ключам, роутер дополнительного слота не создаёт.
+NVIDIA-ключам (`providers.nvidia.queue`/лимиты в `fah.config.yml`), роутер
+дополнительного слота не создаёт.
 
 ### 3.4 Opt-in pilot: `HERMES_BASE_URL` + provider
 
@@ -235,8 +236,9 @@ NVIDIA-ключам, роутер дополнительного слота не
 - **Egress-allowlist точечный**: разрешён ровно `host:port` из
   `HERMES_BASE_URL` (loopback-хосты allow-правила не добавляют); редиректы и
   CDN на другие хосты будут отброшены.
-- **Дополнительного parallel slot нет**: `HARNESS_KEY_SLOTS` +
-  `NVIDIA_API_KEY_1..N` считаются по NVIDIA-ключам; роутер — один маршрут.
+- **Дополнительного parallel slot нет**: слоты (`dispatch_slot_capacity`) считаются по живым
+  NVIDIA-ключам и `providers.<p>.limit` в `fah.config.yml` (`HARNESS_KEY_SLOTS` — только
+  деградационный коридор); роутер — один маршрут.
 - **Subagent-монитор** в freellmapi-режиме работает через роутер
   (`HERMES_SUBAGENT_BASE_URL`/`HERMES_BASE_URL`, ключ `FREELLMAPI_KEY`).
 - **Failover только внутри роутера**: в цепочке харнеса один маршрут
