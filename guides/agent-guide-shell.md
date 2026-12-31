@@ -4,7 +4,7 @@
 `fah-shell` — Python/bash-оболочке рекурсии Harness², A/B-анализа и памяти
 уроков. Это **не** веб-приложение и не копия `fah-core`: dispatch, publish,
 guard и очередь задач остаются в core; задачи и надзор — в `fah-core`
-(`target:fah-shell`). Факты сверены с live `main` `e0920dc` (2026-12-29).
+(`target:fah-shell`). Факты сверены с live `main` `2248293` (2026-12-31).
 
 ## Где что лежит
 
@@ -116,7 +116,7 @@ rc 2. Переменные:
 
 Inputs: `mode` (`check|setup|demo|run|bench`, по умолчанию `check`), `offline`
 (`0|1`), `seed`, `solver_model`/`judge_model` (по умолчанию
-`nvidia/nemotron-3.5-super-vl-120b-a12b`), `domain`
+`nvidia/nemotron-3-ultra-550b-a55b`), `domain`
 (`bookkeeping_accounting_and_auditing_clerks`), `max_tasks` (`1`), `confirm`.
 
 - Confirm-гейты: `mode=run` требует `confirm=run-harness2`, `mode=bench` —
@@ -306,7 +306,7 @@ bash -n scripts/harness2_lab.sh
 bash scripts/harness2_lab.sh path
 ```
 
-На live `main` `e0920dc` (2026-12-29): `Ran 1171 tests`, `OK (skipped=2)` —
+На live `main` `2248293` (2026-12-31): `Ran 1280 tests`, `OK (skipped=2)` —
 пропущены `SchemaParityTest` без `HARNESS_WORK_CHECKOUT` и тест живого
 снапшота (`memory/` не входит в репозиторий). `requirements.txt` пинит
 `PyYAML==6.0.5`.

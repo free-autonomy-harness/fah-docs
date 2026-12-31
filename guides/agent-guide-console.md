@@ -3,7 +3,7 @@
 Компактный рабочий справочник по веб-консоли `fah-console`.
 Первичные источники правды — merged код и тесты репозитория
 `free-autonomy-harness/fah-console` (на момент сверки live main —
-`1223ca7`, 2026-12-29); README и этот справочник лишь навигация.
+`e0f144c`, 2026-12-31); README и этот справочник лишь навигация.
 Задачи и надзор — в `fah-core` (target: `console`).
 
 ## Где что лежит
@@ -11,7 +11,7 @@
 | Путь | Назначение |
 |---|---|
 | `src/main.tsx`, `src/App.tsx` | точка входа и корневой роутер вида (`console`/`login`/`callback`/`device`) |
-| `src/config.ts` | константы: `CORE_REPO`, `KEY_VAULT_REPO`, `KEY_AUDIT_ISSUE_NUMBER=15`, `KEY_OPERATOR_LOGINS`, `RUNBOOK_REPO`, `EVENT_BUS_*`, `TEST_USER_*`, `SHARED_REPOS`, `API_KEY_TEMPLATES`, `MODEL_TEMPLATES`, `BASE_PATH='/fah-console/'`, `LIVE_URL` |
+| `src/config.ts` | константы: `CORE_REPO`, `KEY_VAULT_REPO`, `KEY_AUDIT_ISSUE_NUMBER=15`, `KEY_OPERATOR_LOGINS`, `RUNBOOK_REPO`, `EVENT_BUS_*`, `TEST_USER_*`, `SHARED_REPOS`, `API_KEY_TEMPLATES`, `MODEL_TEMPLATES`, `BENCH_WORKFLOW_KEY`/`BENCH_WORKFLOW_NAME`/`BENCH_STEP_PREFIX`/`BENCH_RUNS_LIMIT`, `WORK_REPO`, `BASE_PATH='/fah-console/'`, `LIVE_URL` |
 | `src/access.ts` | capability-модель: `CONSOLE_CAPABILITIES` (`readPrivateData`, `createRepository`, `manageKeys`, `writeRuns`, `editChronicle`), `GUEST_ACCESS`, `accessFor`, `hasCapability`, `requireCapability`; нативные методы захвачены при загрузке, capability-наборы иммутабельны, невалидный `userId` сессии → гость fail-closed |
 | `src/permissions.ts` | производные права из серверно подтверждённой сессии (`permissionsFor`, `ownsEntry`, `scopeList`, `hasScope`, `missingScopes`) |
 | `src/config.test.ts` | пин констант конфига |
@@ -29,16 +29,17 @@
 | `src/testUser.ts` | вердикты test-user (`<!-- test-user:verdict -->`, `<!-- harness-test-user v1 -->`) и прогоны `work / test-user` |
 | `src/eventBus.ts` | чтение публичной шины: `events.jsonl` (`fah-event/v1`, legacy без схемы), `modules.json` |
 | `src/runbook.ts`, `src/runbookMarks.ts` | чек-лист «Что остаётся руками» из `fah-docs/runbooks/operator-runbook.md` и локальные отметки |
-| `src/consoleNav.ts` | разделы `home`/`issues`/`test-user`/`runs`/`keys`/`config`/`operator`; `keys` и `operator` требуют `manageKeys`, остальные публичны на чтение |
+| `src/consoleNav.ts` | разделы `home`/`issues`/`test-user`/`benches`/`runs`/`keys`/`config`/`operator`; `keys` и `operator` требуют `manageKeys`, остальные публичны на чтение |
+| `src/benches.ts` | раздел «Бенчи»: реальные Harness2 bench-прогоны `work / agent` по шагу `Bench report` (только GET, ошибки честные) |
 | `src/repoSlug.ts` | строгий `REPO_SLUG_PATTERN` (`owner/name`) для путей GitHub API |
 | `src/chronicle/chronicle.ts`, `src/chronicle/useChronicle.ts` | личная локальная хроника в localStorage по `userId` (не публичный сайт `fah-chronicle`) |
-| `src/components/*` | UI: `ConsolePage`, `SectionMenu`, `DashboardProjects`, `CreateIssueForm`, `CreateRepositoryForm`, `CreateRepoStatus`, `KeyVaultPanel`, `RunsSection`, `TestUserResults`, `RunbookChecklist`, `ConfigSection`, `EventBusPanels`, `LoginPage`, `OAuthCallbackPage`, `DeviceCodePage` |
+| `src/components/*` | UI: `ConsolePage`, `SectionMenu`, `DashboardProjects`, `CreateIssueForm`, `CreateRepositoryForm`, `CreateRepoStatus`, `KeyVaultPanel`, `RunsSection`, `TestUserResults`, `BenchesResults`, `RunbookChecklist`, `ConfigSection`, `EventBusPanels`, `LoginPage`, `OAuthCallbackPage`, `DeviceCodePage` |
 | `src/*.test.ts`, `src/**/*.test.tsx`, `src/*.fuzz.test.ts`, `src/workflowPins.test.ts` | юнит/компонентные/fuzz-тесты Vitest; `workflowPins.test.ts` — supply-chain guard: все `uses:` в workflows запинены на 40-hex SHA |
-| `tests/test_oauth_exchange_server.py` | stdlib-unittest референсного OAuth-exchange сервера (allowlist `redirect_uri`, 7 тестов) |
+| `tests/test_oauth_exchange_server.py` | stdlib-unittest референсного OAuth-exchange сервера (allowlist `redirect_uri`, 9 тестов) |
 | `app.browser.e2e.ts`, `app.runs.browser.e2e.ts`, `playwright.config.ts` | Playwright-smoke против `vite preview` на `http://localhost:4173/fah-console/` |
 | `oauth_exchange_server.py` | референсный stdlib-сервер обмена OAuth `code` (`POST /token`, `GET /healthz`, CORS-allowlist `EXCHANGE_ALLOWED_ORIGINS`; allowlist `redirect_uri` `OAUTH_ALLOWED_REDIRECT_URIS`, по умолчанию `<origin>/fah-console/`, чужой — `403 redirect_uri_forbidden`, пустой allowlist fail-closed) |
 | `vite.config.ts` | `base: BASE_PATH`, alias `libsodium-wrappers` на CJS-сборку |
-| `fah.config.yml` | identity-карта owner + repos (справочно, код использует TS-константы `src/config.ts`) |
+| `fah.config.yml` | синхронизируемые shared-секции: owner + repos + `api_keys`/`model_templates` (справочно, код использует TS-константы `src/config.ts`) |
 | `.github/workflows/ci.yml`, `deploy.yml` | CI и деплой на GitHub Pages |
 
 ## Ключевые контракты и константы
@@ -120,9 +121,9 @@ npm run preview         # vite preview с base /fah-console/
 npm run test:e2e        # Playwright smoke (нужен браузер/PLAYWRIGHT_CHROMIUM_EXECUTABLE)
 ```
 
-Живая сверка на `origin/main` (`1223ca7`, 2026-12-29): `npx vitest run`
-(с symlinked `node_modules`) → **38 test files, 852 tests passed**;
-`python3 -m unittest discover -s tests` → **7 tests OK**.
+Живая сверка на `origin/main` (`e0f144c`, 2026-12-31): `npx vitest run`
+(с symlinked `node_modules`) → **44 test files, 913 tests passed**;
+`python3 -m unittest discover -s tests` → **9 tests OK**.
 `npm run test:e2e` в этой проверке не запускался (нужен Chromium).
 Число тестов меняется с PR — сверяйте `npm test` на live main, а не
 копируйте из гайда.

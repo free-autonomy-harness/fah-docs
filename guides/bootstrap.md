@@ -214,8 +214,8 @@ base SHA из target, а `external/verify` — из verify.
 
 В `fah-work` запустите `work / check-models` (workflow_dispatch). Список
 маршрутов — `route_names()` из всех `scripts/model_chain*.json` (включая
-`model_chain.freellmapi.json`); live `fah-work` main 2026-12-28: основной
-маршрут `nemotron-super-vl-nvidia` (Nemotron 3.5 Super VL, timeout 3300 с) и
+`model_chain.freellmapi.json`); live `fah-work` main 2026-12-31: основной
+маршрут `nemotron-super-vl-nvidia` (Nemotron 3 Ultra `nvidia/nemotron-3-ultra-550b-a55b`, timeout 3300 с) и
 отдельный `freellmapi-auto` (opt-in `llm: freellmapi`, 3300 с). Secrets
 workflow — `NVIDIA_API_KEY` и `MISTRAL_API_KEY_1`; preflight `freellmapi-auto`
 без `FREELLMAPI_KEY`/`HERMES_BASE_URL` падает fail-closed. Расчёт общего

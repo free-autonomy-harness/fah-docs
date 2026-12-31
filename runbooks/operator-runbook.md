@@ -232,7 +232,7 @@ merge не пройдёт, а не пройдёт «тихо». **Обновле
 1. **`NVIDIA_API_KEY` как org secret (selected: fah-work + fah-verify +
    fah-core)** —
    ключ модели независимого ревьюера (`verify / meta-review`; модель по
-   умолчанию `nvidia/nemotron-3.5-super-vl-120b-a12b`, override — переменная `REVIEW_MODEL`).
+   умолчанию `nvidia/nemotron-3-ultra-550b-a55b`, override — переменная `REVIEW_MODEL`).
    Тот же org secret нужен и **fah-core** — для LLM-triage target/лейблов в
    `core / dispatch` (env добавлен в workflow, коммит `4a1765a`): если secret
    выбран как «selected repositories», `fah-core` обязан быть в списке.

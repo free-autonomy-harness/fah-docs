@@ -6,7 +6,7 @@
 модулей — `connectors/telegram/send.py`: `repository_dispatch` типа
 `harness-event` сначала пишет событие в `data/events.jsonl`, затем запускает
 подписчиков из `modules.json`. Шина работает в порядке store-first. Факты
-сверены с live `main` `9e37fdc` (2026-12-29).
+сверены с live `main` `a639fd3` (2026-12-31).
 
 ## Где что лежит
 
@@ -345,7 +345,7 @@ python3 -m unittest discover -s tests -v
 python3 -m unittest discover -s connectors/telegram -p 'test_*.py' -v
 ```
 
-На live `main` `9e37fdc` (2026-12-29): `Ran 481 tests` — `OK`, плюс
+На live `main` `a639fd3` (2026-12-31): `Ran 517 tests` — `OK`, плюс
 `Ran 20 tests` — `OK` для Telegram-коннектора. Тесты используют временные
 модули, локальные временные git-репозитории для loader и mock
 HTTP/sleep: секретов и сети не требуют. `requirements.txt`: `PyYAML>=6.0,<7`.
