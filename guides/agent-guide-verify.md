@@ -95,7 +95,10 @@ Verifier всегда выставляет `external/verify` (success/failure), 
 - **meta-edit**: PR в `fah-work` с label `harness:meta-edit`; ровно один файл
   из allow-list плюс урок из `memory/published.json`;
 - **kernel**: PR в `fah-core` с ветки `harness/issue-*`; контекст задачи из
-  issue; immune-пути `manage-settings/` и `verify/` отклоняются до LLM;
+  issue; immune-пути `manage-settings/` и `verify/`: при `immune_review.enabled=false`
+  отклоняются до LLM (hard ban), при `enabled=true` (default) обязательна
+  Harness²-панель и строка `Immune verdict: approve|reject` в summary
+  `meta-review` на exact head (fah-verify#96);
 - **manual-channel**: только явный payload `mode=manual-channel` с
   `channel_id` и exact 40-символьным head SHA;
 - **target-register** — отдельный промпт для реестра target'ов.

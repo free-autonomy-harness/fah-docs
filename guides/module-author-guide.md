@@ -210,8 +210,9 @@ python3 -m scripts.module_manifest /path/to/hello-export/module.yml
   допустимы: `repo` может повторяться).
 - Манифест и файл entrypoint должны физически существовать в checkout:
   валидатор ядра резолвит `manifest` от каталога реестра и `entrypoint` от
-  каталога манифеста (для записи с `sha` он проверяет только форму: полный
-  40-hex SHA и `manifest` внутри каталога реестра, без сети). Внешний pinned-
+  каталога манифеста (в том числе для записи с `sha`: он проверяет форму
+  полного 40-hex SHA, но `manifest` всё равно обязан существовать по пути
+  от каталога реестра, имя в нём совпадать с `name` записи; без сети). Внешний pinned-
   модуль (`sha`) забирает и валидирует по fetched-дереву `repo@sha` шина
   (`fah_connection/modules.py`, загрузчик `fah_connection/sources.py` — см.
   раздел «Загрузчик `repo@sha` и durable event-store» выше).
@@ -277,9 +278,12 @@ redaction, вывод `id` из `run_id` или хэша содержимого)
 ### Идемпотентность
 
 Дедупликация есть только на **append**: идентификатор события — `("id", id)`,
-иначе `("run_id", run_id)`, иначе нет идентификатора. Повтор не диспатчится
-второй раз. Но consume может быть вызван повторно: ручной replay, перезапуск
-после падения, другой подписчик, повторная публикация с другим `id`.
+иначе `("run_id", f"{run_id}:{type}")`, иначе производный `("legacy", sha256)`
+по полям/`received_at`. Повтор с тем же ключом не добавляет строку в store, но
+модули, которым это событие ещё не доставлено с `delivered`, получают его
+повторно (delivery-ledger шины). И consume может быть вызван повторно: ручной
+replay, перезапуск после падения, другой подписчик, повторная публикация с
+другим `id`.
 Поэтому обработчик обязан быть **идемпотентным по ключу события**:
 
 ```python
@@ -393,14 +397,15 @@ healthcheck:
 Что делает рантайм шины на `main`: healthcheck из `module.yml` запускается
 отдельным subprocess (`cwd` каталога модуля) с таймаутом 5 s (entrypoint —
 30 s), env = только базовые переменные (`PATH`, `LANG`, `LC_ALL`, `TZ`,
-`TMPDIR`, `PYTHONPATH`), без `required_secrets`; `false`, исключение или
-таймаут = `unhealthy`, модуль пропускается.
+`TMPDIR`, `PYTHONPATH` = каталог модуля + корень шины, `PYTHONIOENCODING`),
+без `required_secrets`; `false`, исключение или таймаут = `unhealthy`, модуль
+пропускается.
 
 Держите healthcheck маленьким и совместимым с формами из раздела 2.
 
 ## 7. Подключение через PR в `fah-connection`
 
-Целевой путь (после того, как формат реестра и загрузчик будут сведены):
+Путь (формат реестра и загрузчик `repo@sha` уже на `main`):
 
 1. **Подготовьте репо модуля.** `module.yml` в корне, entrypoint-файл,
    тесты, README, ни одного секрета. Проверьте манифест каноническим
@@ -484,6 +489,10 @@ github-issue-sync: missing-secrets
 ```text
 event-store: duplicate
 ```
+
+(После `event-store: duplicate` снова печатаются статусы модулей, которым
+событие ещё не доставлено успешно; в stderr — строка `[bus] duplicate event
+...: delivering to modules without success` и `ack-log: N records`.)
 
 Проверка остальных состояний на `main`:
 
@@ -605,8 +614,9 @@ EVENT_JSON='{"type":"daily_digest","title":"no secret","id":"local-2"}' \
 Шина (`fah-connection`, ветка `main`):
 
 - `README.md` — контракт события, store и реестра;
-- `module.yml` + `modules/hello-export/module.yml` — шаблон и эталон
-  манифеста leaf-модуля (канон ядра — раздел 2);
+- `modules/_template/module.yml` — шаблон, `modules/hello-export/module.yml` —
+  эталон манифеста leaf-модуля, `module.yml` — манифест модуля `console`
+  (канон ядра — раздел 2);
 - `modules.json` — канонический реестр вендоренных модулей;
 - `fah_connection/event_store.py` — нормализация, redaction и идемпотентный append;
 - `fah_connection/executor.py` — subprocess-исполнение с таймаутами;

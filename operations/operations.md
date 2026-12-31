@@ -170,7 +170,7 @@ Umbrella-ишью проекта (`founding_issue` из `targets/<alias>.yml`) �
 | `manage / app-permissions` | самопроверка прав Admin App и отчёт в дневник |
 | `manage / repo-new` | создать/удалить target-репо (`mode=test|create|delete`, `template=vite`); боевое issue создаётся в `fah-core`. Служебный лист: `template=leaf` — public + auto_init + Pages «Deploy from a branch», без target-обвязки (CV123) |
 | `manage / spec-merge` | доверенный merge SPEC PR (только data-файл `SPEC.md`) |
-| `manage / kernel-merge` | доверенный merge kernel PR в `fah-core` после зелёного `meta-review` от App ревьюера и всех гейтов (fallback при недоступности контура) |
+| `manage / kernel-merge` | доверенный merge kernel PR в `fah-core` после зелёного `meta-review` от App ревьюера и всех гейтов (fallback при недоступности контура); для immune-путей при `immune_review.enabled=true` — обязательный `Immune verdict: approve` Harness²-панели на exact head, иначе deferral (fah-verify#96, fah-manage-settings#676) |
 | `manage / harness-edit-merge` | доверенный merge meta-edit PR (`harness:meta-edit`) после `meta-review` от App ревьюера |
 | `manage / manual-dev-merge` | узкий trusted merge замороженных manual-dev каналов (`channel_id`, `expected_head_sha`, `lane`): fresh meta-review + native check на exact SHA |
 | `manage / merge-train` | находит готовые manual-dev каналы и диспатчит `manual-dev-merge` по свободным полосам; сам не мержит (dry_run по умолчанию вручную) |
@@ -208,7 +208,7 @@ GH_TOKEN=... python scripts/notify.py \
 | Guard: только `requires label …` | issue `harness:needs-labels`; добавить лейбл и повторить `core / publish` с тем же `run_id` (счётчик ошибок не растёт). Для target с `auto_labels` в манифесте (например, `fain`: `allow-assets`/`allow-tests`) лейблы выставляются автоматически — вручную не нужны |
 | Сводка прошлого прогона пропала после рестарта | откройте `<details>` внутри единого live progress: dispatch архивирует предыдущие stages там |
 | Guard: `node_modules`/`dist`/client secret | агент вёл сгенерированные файлы или ключ в бандл; переписать задачу/промпт, повторить прогон |
-| `external / verify` failure | смотреть job в `fah-verify`: токен, `base_sha`, проверки из `verify/checks.yml`; статус не выставлен — PR останется в pending |
+| `external / verify` failure | смотреть job в `fah-verify`: токен, `base_sha`, проверки из `fah-verify/checks.yml`; статус не выставлен — PR останется в pending |
 | Dispatch молчит при живом `harness:task` | проверить `HARNESS_PAUSED`/active/blocked; для failed выполнить `/harness retry` или добавить task — одновременный failed теперь снимается как явный retry |
 | Команда `/harness …` не применилась (issue_comment-прогон отменён/упал) | перепост не нужен: следующий dispatch-прогон дособерёт команду сканом комментариев (watermark `HARNESS_COMMENT_WATERMARK`); факт применения — строки `comment rescue` в логе dispatch |
 | `harness:active` завис, notify потерян | watchdog снимет active/task/continue и поставит failed после `WATCHDOG_MINUTES` (по умолчанию 450 мин); затем разобрать run и сделать manual retry |

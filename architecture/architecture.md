@@ -116,7 +116,11 @@
      глобальным `HARNESS_DRY_RUN_ALL=true` либо A/B-специфичным
      `HARNESS_DRY_RUN=true`; `FORCE_MERGE` обходит любой dry-run;
    - kernel core: PR → независимый AI review (`meta-review` в fah-verify) →
-     доверенный merge (`manage / kernel-merge`); при недоступности контура —
+     доверенный merge (`manage / kernel-merge`); для immune-путей
+     `manage-settings/`/`verify/` при `immune_review.enabled=true` (default)
+     обязательна Harness²-панель и строка `Immune verdict: approve` в summary
+     `meta-review` на exact head (fah-verify#96, fah-manage-settings#676), иначе
+     deferral; при недоступности контура —
      fallback на `harness:needs-approval` (ручной merge);
    - иначе wait CI -> squash merge -> post-merge verify -> post-deploy gate;
    - post-deploy gate (`publish/deploy.py`, только при `deployment` в манифесте
@@ -171,8 +175,10 @@
 Актуальные ID и порядок chain находятся в `work/scripts/model_chain.json`. Для
 расчёта core watchdog используются маршруты chain v2 из этого файла (решение
 владельца 2026-12-07 — по убыванию способностей в кодинге); снимок live
-`fah-work` main на 2026-12-28 — один активный маршрут (SubQ в `model_chain.json`
-нет; SubQ-ключи используются отдельно ревьюером/саб-агентом, не цепочкой):
+`fah-work` main на 2026-12-30 — один активный маршрут (SubQ в `model_chain.json`
+нет; в `fah-verify/fah.config.yml` активных SubQ-ключей нет — убран 2026-12-21,
+блок `providers.subq` оставлен как канон семейства; `run_chain.py` по-прежнему
+поддерживает прямой провайдер `subq` при наличии маршрута/`SUBQ_API_KEY`):
 
 | Маршрут | Model call timeout |
 |---|---:|
@@ -328,9 +334,12 @@ repo variable `HARNESS_WORK_REPO`; вход — `lesson_id`, `component` и ли
   `scripts/resume.py`, `scripts/usage.py`, `scripts/bootstrap_labels.py`,
   `scripts/check_config.py`, `scripts/verify_pr.py`. Immune-пути
   (`immune_paths`): `manage-settings/`, `verify/` — их нельзя менять обычным
-  publish/revert PR. Kernel PR → независимый AI-review → доверенный merger
-  (`manage / kernel-merge`). Ручной approve — fallback только при
-  недоступности contour или `HARNESS_KERNEL_AUTO_MERGE=false`.
+  publish/revert PR; в `manage / kernel-merge` при `immune_review.enabled=true`
+  (default) immune-touching PR мержится только с approve Harness²-панели
+  (`Immune verdict: approve` в summary `meta-review` на exact head), при
+  `enabled=false` — прежний hard ban. Kernel PR → независимый AI-review →
+  доверенный merger (`manage / kernel-merge`). Ручной approve — fallback только
+  при недоступности contour или `HARNESS_KERNEL_AUTO_MERGE=false`.
 - Остальной core (docs, tests, helpers) может мержиться автоматически.
 - Verify всегда берёт манифест из base-версии core, не из патча.
 
