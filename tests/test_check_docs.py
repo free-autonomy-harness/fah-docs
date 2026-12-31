@@ -21,7 +21,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.check_docs import REQUIRED_GUIDES, check, extract_links, is_external, main
+from scripts.check_docs import (
+    MAX_MARKDOWN_BYTES,
+    REQUIRED_GUIDES,
+    check,
+    extract_links,
+    is_external,
+    main,
+)
 
 # Хардкод контракта (неизменно, независимо от константы в check_docs):
 # если кто-то выбросит гайд из REQUIRED_GUIDES, тест на совпадение упадёт.
@@ -348,6 +355,90 @@ class RequiredGuidesTest(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("guides/spec-flow.md", err.getvalue())
             self.assertNotIn("docs ok", out.getvalue())
+
+
+class BoundedReadTest(unittest.TestCase):
+    """Чтение Markdown ограничено MAX_MARKDOWN_BYTES; симлинки не разворачиваются."""
+
+    def test_oversized_markdown_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp), {"README.md": "ок\n"})
+            big = root / "big.md"
+            big.write_bytes(b"# big\n" + b"a" * MAX_MARKDOWN_BYTES)
+            problems = check(root)
+            self.assertEqual(
+                problems,
+                [f"big.md: file too large (> {MAX_MARKDOWN_BYTES} bytes)"],
+            )
+
+    def test_at_limit_markdown_checked_normally(self) -> None:
+        # Ровно MAX_MARKDOWN_BYTES байт — валидный файл, ссылки проверяются.
+        prefix = b"[ok](target.md)\n"
+        padding = b"x" * (MAX_MARKDOWN_BYTES - len(prefix))
+        content = prefix + padding
+        self.assertEqual(len(content), MAX_MARKDOWN_BYTES)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(
+                Path(tmp),
+                {"README.md": "ок\n", "target.md": "# target\n"},
+            )
+            (root / "limit.md").write_bytes(content)
+            self.assertEqual(check(root), [])
+            # Битые ссылки в файле на пределе всё ещё ловятся.
+            bad_prefix = b"[bad](missing.md)\n"
+            bad = bad_prefix + b"x" * (MAX_MARKDOWN_BYTES - len(bad_prefix))
+            self.assertEqual(len(bad), MAX_MARKDOWN_BYTES)
+            (root / "limit.md").write_bytes(bad)
+            problems = check(root)
+            self.assertEqual(len(problems), 1)
+            self.assertIn("limit.md:1:", problems[0])
+            self.assertIn("missing.md", problems[0])
+
+    def test_symlink_markdown_not_followed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            root = make_root(parent / "repo", {"README.md": "ок\n"})
+            outside = parent / "outside.md"
+            outside.write_text("[нет](missing.md)\n", encoding="utf-8")
+            try:
+                (root / "linked.md").symlink_to(outside)
+            except OSError as exc:  # pragma: no cover — платформа без symlink
+                self.skipTest(f"symlink unsupported: {exc}")
+            problems = check(root)
+            self.assertEqual(problems, ["linked.md: symlink not followed"])
+
+    def test_symlink_capabilities_not_followed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            root = make_root(parent / "repo", {"README.md": "ок\n"}, cv=None)
+            (root / "guides").mkdir(parents=True, exist_ok=True)
+            outside = parent / "outside-capabilities.md"
+            outside.write_text(capabilities_table([1, 2]), encoding="utf-8")
+            try:
+                (root / "guides" / "CAPABILITIES.md").symlink_to(outside)
+            except OSError as exc:  # pragma: no cover
+                self.skipTest(f"symlink unsupported: {exc}")
+            problems = check(root)
+            self.assertTrue(problems, "symlink must be reported")
+            self.assertEqual(
+                set(problems), {"guides/CAPABILITIES.md: symlink not followed"}
+            )
+
+    def test_oversized_capabilities_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp), {"README.md": "ок\n"}, cv=None)
+            (root / "guides" / "CAPABILITIES.md").write_bytes(
+                b"# big\n" + b"a" * MAX_MARKDOWN_BYTES
+            )
+            problems = check(root)
+            self.assertTrue(problems, "oversized file must be reported")
+            self.assertEqual(
+                set(problems),
+                {
+                    f"guides/CAPABILITIES.md: file too large "
+                    f"(> {MAX_MARKDOWN_BYTES} bytes)"
+                },
+            )
 
 
 class HelpersTest(unittest.TestCase):

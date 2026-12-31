@@ -86,6 +86,12 @@ FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})(.*)$")
 
 CAPABILITIES_REL = Path("guides") / "CAPABILITIES.md"
 
+# Предел размера Markdown-файла, читаемого проверкой (1 MiB, как max_bytes у
+# прочих сканеров семейства: fah-shell extract_lesson.MAX_JSON_FILE_BYTES /
+# fah-core gitleaks_scan.MAX_META_BYTES). Файл больше предела не читается
+# целиком: читаем limit + 1 байт и сообщаем проблему в общем списке.
+MAX_MARKDOWN_BYTES = 1024 * 1024
+
 # Обязательные гайды: паритет со старым шагом ``Guides exist`` удалённого
 # ``ci.yml``. Каждый обязан существовать как файл; отсутствие любого —
 # fail-closed ошибка в check_required_guides, независимо от ссылок на него.
@@ -171,16 +177,41 @@ def is_external(dest: str) -> bool:
     return bool(SCHEME_RE.match(dest)) or dest.startswith("//")
 
 
+def _rel_to_root(root: Path, path: Path) -> Path:
+    """Путь для сообщений: относительно root, если это возможно."""
+    try:
+        return path.relative_to(root)
+    except ValueError:
+        return path
+
+
+def _read_bounded_text(path: Path) -> str | None:
+    """Прочитать UTF-8-текст не больше MAX_MARKDOWN_BYTES.
+
+    Читает максимум MAX_MARKDOWN_BYTES + 1 байт; ``None`` — файл больше
+    предела (целиком не читается и не декодируется).
+    """
+    with path.open("rb") as handle:
+        data = handle.read(MAX_MARKDOWN_BYTES + 1)
+    if len(data) > MAX_MARKDOWN_BYTES:
+        return None
+    return data.decode("utf-8")
+
+
 def check_links(root: Path, md_path: Path) -> list[str]:
     """Битые относительные ссылки одного файла. Пути в сообщениях — от root."""
     problems: list[str] = []
     root = root.resolve()
+    # Симлинк из дерева репозитория не разворачиваем (не читаем цель вне
+    # или внутри дерева) — это проблема в общем формате, а не исключение.
+    if md_path.is_symlink():
+        rel = _rel_to_root(root, md_path)
+        return [f"{rel}: symlink not followed"]
     md_path = md_path.resolve()
-    try:
-        rel = md_path.relative_to(root)
-    except ValueError:
-        rel = md_path
-    text = md_path.read_text(encoding="utf-8")
+    rel = _rel_to_root(root, md_path)
+    text = _read_bounded_text(md_path)
+    if text is None:
+        return [f"{rel}: file too large (> {MAX_MARKDOWN_BYTES} bytes)"]
     for line, dest in extract_links(text):
         if is_external(dest):
             continue
@@ -226,9 +257,13 @@ def check_capabilities(root: Path) -> list[str]:
     """Нумерация CVxx: непрерывная упорядоченная последовательность с CV01."""
     problems: list[str] = []
     path = root / CAPABILITIES_REL
+    if path.is_symlink():
+        return [f"{CAPABILITIES_REL}: symlink not followed"]
     if not path.is_file():
         return [f"{CAPABILITIES_REL}: файл не найден"]
-    text = path.read_text(encoding="utf-8")
+    text = _read_bounded_text(path)
+    if text is None:
+        return [f"{CAPABILITIES_REL}: file too large (> {MAX_MARKDOWN_BYTES} bytes)"]
     numbers: list[int] = []
     for _line_number, line in iter_unfenced_lines(text):
         match = CV_ROW_RE.match(line)
