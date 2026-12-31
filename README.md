@@ -46,7 +46,7 @@ Target-репозиторий harness; задачи и надзор — в `fah-
 | [`guides/`](guides/) | гайды агентов по репозиториям и тематические руководства — полный список ниже |
 | [`scripts/`](scripts/) | `check_docs.py` — док-гигиена (ссылки, нумерация CVxx, обязательные гайды) |
 | [`tests/`](tests/) | `test_check_docs.py` — юнит-тесты `check_docs.py` |
-| [`fah.config.yml`](fah.config.yml) | identity-карта репозиториев харнеса (A-39: `owner` + `repos`) |
+| [`fah.config.yml`](fah.config.yml) | identity-карта и shared-секции конфига (A-39: `owner`, `repos`, `api_keys`, `model_templates`) |
 
 ## Гайды
 
@@ -114,7 +114,9 @@ python scripts/check_docs.py
 `check_docs.py` проверяет относительные ссылки во всех Markdown-файлах
 (включая `.github/**`, кроме служебных каталогов VCS/зависимостей/кэшей):
 ссылка должна существовать внутри репозитория и не может выходить за его
-корень. Скрипт также проверяет, что CVxx в `guides/CAPABILITIES.md` идут
+корень. Чтение ограничено: файл больше 1 MiB (`MAX_MARKDOWN_BYTES`) и
+Markdown-симлинк — ошибка (симлинк не разворачивается, файл читается
+ограниченно; fah-docs#72). Скрипт также проверяет, что CVxx в `guides/CAPABILITIES.md` идут
 непрерывно и упорядоченно от `CV01`; строки внутри fenced code игнорируются.
 Он fail-closed проверяет существование девяти обязательных гайдов —
 семи `guides/agent-guide-<repo>.md` (`core`, `work`, `verify`,

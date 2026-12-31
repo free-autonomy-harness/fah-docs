@@ -10,6 +10,9 @@
 
 Статус на 2026-12-14: код поддержки в харнесе есть (`llm: freellmapi`),
 живой pilot не проводился — роутер и секреты поднимает владелец.
+Обновление 2026-12-31: 2026-12-22 in-job smoke прошёл end-to-end
+(fah-work#100 merged 2026-12-23, `runbooks/freellmapi-runner-smoke.md` →
+SMOKE-OK; fah-core#323 закрыт COMPLETED).
 
 ## 1. Что такое роутер
 

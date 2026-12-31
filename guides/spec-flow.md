@@ -123,7 +123,9 @@ continue | new_tasks`. Полный вердикт публикуется ком
 
 1. `dispatch_spec_merge()` (`test_user.py:3020`) шлёт
    `POST /repos/<owner>/fah-manage-settings/actions/workflows/spec-merge.yml/dispatches`
-   с `repo` и `pr`. Ответ асинхронный: «запрос принят», не «слито».
+   с `repo`, `pr` и обязательным `head_sha` (exact head PR, 40 lowercase hex:
+   `spec-merge` сверяет его до и после rebase; fah-work#195). Ответ
+   асинхронный: «запрос принят», не «слито».
    Токен — `MANAGE_TOKEN`: App-токен с `actions: write` **только на
    `fah-manage-settings`** (`test-user.yml:148-157`, шаг `Manage token (merge
    SPEC PR)`). Без него в issue уходит
