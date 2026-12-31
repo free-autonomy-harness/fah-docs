@@ -231,17 +231,18 @@ merge не пройдёт, а не пройдёт «тихо». **Обновле
 
 1. **`NVIDIA_API_KEY` как org secret (selected: fah-work + fah-verify +
    fah-core)** —
-   ключ модели независимого ревьюера (`verify / meta-review`; модель по
-   умолчанию `nvidia/nemotron-3.5-super-vl-120b-a12b`, override — переменная `REVIEW_MODEL`).
-   Тот же org secret нужен и **fah-core** — для LLM-triage target/лейблов в
-   `core / dispatch` (env добавлен в workflow, коммит `4a1765a`): если secret
-   выбран как «selected repositories», `fah-core` обязан быть в списке.
+   ключ NVIDIA для маршрута агента `fah-work` (Q1) и LLM-triage
+   target/лейблов в `core / dispatch` (env добавлен в workflow, коммит
+   `4a1765a`): если secret выбран как «selected repositories», `fah-core`
+   обязан быть в списке. Ключ независимого ревьюера (`verify / meta-review`)
+   берётся Q2-цепочкой `review.key_chain` (см. выше), модель по умолчанию
+   `nvidia/nemotron-3-ultra-550b-a55b`, override — переменная `REVIEW_MODEL`.
    Без ключа triage fail-soft → clarify-вопрос оператору, очередь не падает.
    Нет ключа → check run `meta-review` = failure с «reviewer unavailable»,
    merger не сливает (`verify/README.md`). **2026-12-08: kimi отвечает пусто
    (живой факт — verdict «unavailable: NVIDIA API returned an empty answer»);
    у ревьюера теперь потоковая цепочка `review.streams` и fallback
-   `REVIEW_FALLBACK_MODELS` (default Nemotron), а на 2026-12-08 `REVIEW_MODEL`
+   `REVIEW_FALLBACK_MODELS` (default `nvidia/nemotron-3-ultra-550b-a55b`), а на 2026-12-08 `REVIEW_MODEL`
    был выставлен `minimaxai/minimax-m3.1-flash`** (fah-verify + fah-manage-settings).
     **2026-12-11: `REVIEW_MODEL=z-ai/glm-5.3-flash`** (fah-verify +
     fah-manage-settings) — minimax на kernel PR `fah-core#59` дважды дал unavailable
@@ -857,8 +858,9 @@ Builds secrets (инвентарь ниже). Ранее уже
 
 Статус: **готово к pilot** (код смержен 2026-12-12, CV173: core `e9b2291`,
 work `6631c28`; тесты work 462/462 OK). Smoke роутера был (fah-core#303 закрыт);
-end-to-end chat не доказан (fah-core#323) — поднять роутер на публичном HTTPS и
-запускать по шагам ниже.
+end-to-end chat доказан 2026-12-22 (fah-work#100 merged 2026-12-23,
+`runbooks/freellmapi-runner-smoke.md` → SMOKE-OK; fah-core#323 закрыт COMPLETED).
+Запускать по шагам ниже.
 
 **Зачем.** Боль харнеса — NVIDIA NIM отвечает 429/503, агенты зависают на
 модельном вызове (дальше их снимает idle-watchdog, §6). [freellmapi](https://github.com/tashfeenahmed/freellmapi)
@@ -939,7 +941,7 @@ parts, тот же effective лимит).
   `localhost:3001`. Подходит, если нет VPS.
 
 1. Установка: `curl -fsSL https://freellmapi.co/install.sh | bash`
-   (нужен Node 20+; роутер слушает 127.0.0.1:3001 на хосте).
+   (нужен Docker или Podman + Compose; роутер слушает 127.0.0.1:3001 на хосте).
 2. Внешний доступ (только если нужен внешний роутер): VPS
    (`HOST_BIND=0.0.0.0` + reverse proxy HTTPS) или Cloudflare Tunnel на
    `localhost:3001`.
@@ -1191,8 +1193,11 @@ UI-щелчок), где это настраивается, кто это дел
   (независимый AI-ревьюер, fah-verify; ревьюер вне контура агента) и
   `manage / kernel-merge` (`fah-manage-settings`, доверенный мерджер). Merge
   только при зелёном `meta-review` на head SHA (App ревьюера), зелёных
-  `harness/verify` + `external/verify` + нативном `test`, без immune-путей
-  (`manage-settings/`, `verify/`) и с выключенными kill switches; rebase —
+  `harness/verify` + `external/verify` + нативном `test`, с выключенными
+  kill switches; immune-пути (`manage-settings/`, `verify/`) при
+  `immune_review.enabled=true` (default) требуют `Immune verdict: approve`
+  Harness²-панели на exact head, при `enabled=false` — прежний hard ban
+  (fah-verify#96, fah-manage-settings#676); rebase —
   один, с полным перезапуском гейтов и свежим вердиктом на новом head SHA.
   Выключатель: `HARNESS_KERNEL_AUTO_MERGE=false`. Fallback при недоступности
   контура (нет `VERIFY_REPO`/`VERIFY_TOKEN`/`MANAGE_TOKEN` или dispatch не
