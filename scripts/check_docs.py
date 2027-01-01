@@ -43,8 +43,10 @@ CLI::
 from __future__ import annotations
 
 import argparse
+import errno
 import os
 import re
+import stat
 import sys
 from collections import Counter
 from pathlib import Path
@@ -185,33 +187,93 @@ def _rel_to_root(root: Path, path: Path) -> Path:
         return path
 
 
-def _read_bounded_text(path: Path) -> str | None:
-    """Прочитать UTF-8-текст не больше MAX_MARKDOWN_BYTES.
+def _has_symlink_component(root: Path, path: Path) -> bool:
+    """True, если path или любой его промежуточный каталог под root — симлинк."""
+    try:
+        rel = path.relative_to(root)
+    except ValueError:
+        return path.is_symlink()
+    current = root
+    for part in rel.parts:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
 
-    Читает максимум MAX_MARKDOWN_BYTES + 1 байт; ``None`` — файл больше
-    предела (целиком не читается и не декодируется).
+
+def _rel_for_report(raw_root: Path, resolved_root: Path, path: Path) -> Path:
+    try:
+        return path.relative_to(raw_root)
+    except ValueError:
+        return _rel_to_root(resolved_root, path)
+
+
+def _read_bounded_text(path: Path) -> tuple[str | None, str | None]:
+    """Прочитать UTF-8-текст обычного файла не больше MAX_MARKDOWN_BYTES.
+
+    Не следует за симлинками (O_NOFOLLOW) и не блокируется на FIFO/устройствах
+    (O_NONBLOCK + fstat/S_ISREG). Читает максимум MAX_MARKDOWN_BYTES + 1 байт.
+    Возвращает ``(text, None)`` или ``(None, reason)``.
     """
-    with path.open("rb") as handle:
-        data = handle.read(MAX_MARKDOWN_BYTES + 1)
+    flags = os.O_RDONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    if hasattr(os, "O_NONBLOCK"):
+        flags |= os.O_NONBLOCK
+
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            return None, "symlink not followed"
+        return None, f"cannot open file: {exc.strerror or exc}"
+
+    try:
+        st = os.fstat(fd)
+        if stat.S_ISLNK(st.st_mode):
+            return None, "symlink not followed"
+        if not stat.S_ISREG(st.st_mode):
+            return None, "not a regular file"
+
+        chunks: list[bytes] = []
+        remaining = MAX_MARKDOWN_BYTES + 1
+        while remaining > 0:
+            chunk = os.read(fd, remaining)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        data = b"".join(chunks)
+    except OSError as exc:
+        return None, f"cannot read file: {exc.strerror or exc}"
+    finally:
+        os.close(fd)
+
     if len(data) > MAX_MARKDOWN_BYTES:
-        return None
-    return data.decode("utf-8")
+        return None, f"file too large (> {MAX_MARKDOWN_BYTES} bytes)"
+
+    try:
+        return data.decode("utf-8"), None
+    except UnicodeDecodeError as exc:
+        return None, f"invalid UTF-8: {exc.reason}"
 
 
 def check_links(root: Path, md_path: Path) -> list[str]:
     """Битые относительные ссылки одного файла. Пути в сообщениях — от root."""
     problems: list[str] = []
+    raw_root = root
     root = root.resolve()
     # Симлинк из дерева репозитория не разворачиваем (не читаем цель вне
     # или внутри дерева) — это проблема в общем формате, а не исключение.
-    if md_path.is_symlink():
-        rel = _rel_to_root(root, md_path)
+    if _has_symlink_component(raw_root, md_path) or md_path.is_symlink():
+        rel = _rel_for_report(raw_root, root, md_path)
         return [f"{rel}: symlink not followed"]
     md_path = md_path.resolve()
     rel = _rel_to_root(root, md_path)
-    text = _read_bounded_text(md_path)
-    if text is None:
-        return [f"{rel}: file too large (> {MAX_MARKDOWN_BYTES} bytes)"]
+    text, error = _read_bounded_text(md_path)
+    if error is not None:
+        return [f"{rel}: {error}"]
+    assert text is not None
     for line, dest in extract_links(text):
         if is_external(dest):
             continue
@@ -219,7 +281,13 @@ def check_links(root: Path, md_path: Path) -> list[str]:
         if not target:
             continue  # чистая #якорь
         target = _percent_decode(target)
-        resolved = (md_path.parent / target).resolve()
+        try:
+            resolved = (md_path.parent / target).resolve()
+        except (OSError, ValueError) as exc:
+            problems.append(
+                f"{rel}:{line}: некорректный путь ссылки: {dest} ({exc})"
+            )
+            continue
         try:
             resolved.relative_to(root)
         except ValueError:
@@ -227,7 +295,14 @@ def check_links(root: Path, md_path: Path) -> list[str]:
                 f"{rel}:{line}: ссылка выходит за пределы репозитория: {dest}"
             )
             continue
-        if not resolved.exists():
+        try:
+            exists = resolved.exists()
+        except OSError as exc:
+            problems.append(
+                f"{rel}:{line}: ошибка проверки ссылки: {dest} ({exc.strerror or exc})"
+            )
+            continue
+        if not exists:
             problems.append(f"{rel}:{line}: битая ссылка: {dest}")
     return problems
 
@@ -241,14 +316,24 @@ def _percent_decode(target: str) -> str:
 
 
 def check_required_guides(root: Path) -> list[str]:
-    """Fail-closed: каждый обязательный гайд существует как файл.
+    """Fail-closed: каждый обязательный гайд существует как обычный файл.
 
-    Отсутствие, удаление или подмена каталогом вместо файла — ошибка с
-    путём гайда в сообщении, независимо от того, есть ли на него ссылки.
+    Отсутствие, удаление, симлинк или подмена каталогом/FIFO вместо обычного
+    файла — ошибка с путём гайда в сообщении, независимо от того, есть ли
+    на него ссылки.
     """
     problems: list[str] = []
     for rel in REQUIRED_GUIDES:
-        if not (root / rel).is_file():
+        path = root / rel
+        if _has_symlink_component(root, path):
+            problems.append(f"{rel.as_posix()}: symlink not followed")
+            continue
+        try:
+            st = path.lstat()
+        except OSError:
+            problems.append(f"{rel.as_posix()}: обязательный гайд не найден")
+            continue
+        if not stat.S_ISREG(st.st_mode):
             problems.append(f"{rel.as_posix()}: обязательный гайд не найден")
     return problems
 
@@ -257,13 +342,22 @@ def check_capabilities(root: Path) -> list[str]:
     """Нумерация CVxx: непрерывная упорядоченная последовательность с CV01."""
     problems: list[str] = []
     path = root / CAPABILITIES_REL
-    if path.is_symlink():
+    if _has_symlink_component(root, path):
         return [f"{CAPABILITIES_REL}: symlink not followed"]
-    if not path.is_file():
+    try:
+        st = path.lstat()
+    except FileNotFoundError:
         return [f"{CAPABILITIES_REL}: файл не найден"]
-    text = _read_bounded_text(path)
-    if text is None:
-        return [f"{CAPABILITIES_REL}: file too large (> {MAX_MARKDOWN_BYTES} bytes)"]
+    except OSError as exc:
+        return [f"{CAPABILITIES_REL}: cannot stat file: {exc.strerror or exc}"]
+    if not stat.S_ISREG(st.st_mode):
+        if stat.S_ISDIR(st.st_mode):
+            return [f"{CAPABILITIES_REL}: файл не найден"]
+        return [f"{CAPABILITIES_REL}: not a regular file"]
+    text, error = _read_bounded_text(path)
+    if error is not None:
+        return [f"{CAPABILITIES_REL}: {error}"]
+    assert text is not None
     numbers: list[int] = []
     for _line_number, line in iter_unfenced_lines(text):
         match = CV_ROW_RE.match(line)
