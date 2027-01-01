@@ -3,7 +3,7 @@
 Компактный рабочий справочник по веб-консоли `fah-console`.
 Первичные источники правды — merged код и тесты репозитория
 `free-autonomy-harness/fah-console` (на момент сверки live main —
-`1223ca7`, 2026-12-29); README и этот справочник лишь навигация.
+`1def8d3`, 2027-01-01); README и этот справочник лишь навигация.
 Задачи и надзор — в `fah-core` (target: `console`).
 
 ## Где что лежит
@@ -27,13 +27,15 @@
 | `src/repositoryTasks.ts`, `src/createRepoStatus.ts` | заявка «создай репо» через issue в `CORE_REPO` и опрос статуса цепочки (`pending`/`active`/`done`/`failed`/`needs-approval`/`unknown`) |
 | `src/runs.ts` | раздел «Прогоны»: история/ручной запуск/отмена/retry и audit-комментарий `<!-- console-audit v1 -->` в issue #15 |
 | `src/testUser.ts` | вердикты test-user (`<!-- test-user:verdict -->`, `<!-- harness-test-user v1 -->`) и прогоны `work / test-user` |
+| `src/benches.ts` | раздел «Бенчи»: статус шагов `Bench report` из последних прогонов `work / agent` (`fah-work`) |
 | `src/eventBus.ts` | чтение публичной шины: `events.jsonl` (`fah-event/v1`, legacy без схемы), `modules.json` |
 | `src/runbook.ts`, `src/runbookMarks.ts` | чек-лист «Что остаётся руками» из `fah-docs/runbooks/operator-runbook.md` и локальные отметки |
-| `src/consoleNav.ts` | разделы `home`/`issues`/`test-user`/`runs`/`keys`/`config`/`operator`; `keys` и `operator` требуют `manageKeys`, остальные публичны на чтение |
+| `src/consoleNav.ts` | разделы `home`/`issues`/`test-user`/`benches`/`runs`/`keys`/`config`/`operator`; `keys` и `operator` требуют `manageKeys`, остальные публичны на чтение |
 | `src/repoSlug.ts` | строгий `REPO_SLUG_PATTERN` (`owner/name`) для путей GitHub API |
 | `src/chronicle/chronicle.ts`, `src/chronicle/useChronicle.ts` | личная локальная хроника в localStorage по `userId` (не публичный сайт `fah-chronicle`) |
-| `src/components/*` | UI: `ConsolePage`, `SectionMenu`, `DashboardProjects`, `CreateIssueForm`, `CreateRepositoryForm`, `CreateRepoStatus`, `KeyVaultPanel`, `RunsSection`, `TestUserResults`, `RunbookChecklist`, `ConfigSection`, `EventBusPanels`, `LoginPage`, `OAuthCallbackPage`, `DeviceCodePage` |
+| `src/components/*` | UI: `ConsolePage`, `SectionMenu`, `DashboardProjects`, `CreateIssueForm`, `CreateRepositoryForm`, `CreateRepoStatus`, `KeyVaultPanel`, `RunsSection`, `TestUserResults`, `BenchesResults`, `RunbookChecklist`, `ConfigSection`, `EventBusPanels`, `LoginPage`, `OAuthCallbackPage`, `DeviceCodePage` |
 | `src/*.test.ts`, `src/**/*.test.tsx`, `src/*.fuzz.test.ts`, `src/workflowPins.test.ts` | юнит/компонентные/fuzz-тесты Vitest; `workflowPins.test.ts` — supply-chain guard: все `uses:` в workflows запинены на 40-hex SHA |
+| `scripts/wake_train.py`, `tests/test_wake_train.py` | пробуждение `manage / merge-train` (`producer-complete` `repository_dispatch`) после `ci` PR и его stdlib-тесты |
 | `tests/test_oauth_exchange_server.py` | stdlib-unittest референсного OAuth-exchange сервера (allowlist `redirect_uri`, 7 тестов) |
 | `app.browser.e2e.ts`, `app.runs.browser.e2e.ts`, `playwright.config.ts` | Playwright-smoke против `vite preview` на `http://localhost:4173/fah-console/` |
 | `oauth_exchange_server.py` | референсный stdlib-сервер обмена OAuth `code` (`POST /token`, `GET /healthz`, CORS-allowlist `EXCHANGE_ALLOWED_ORIGINS`; allowlist `redirect_uri` `OAUTH_ALLOWED_REDIRECT_URIS`, по умолчанию `<origin>/fah-console/`, чужой — `403 redirect_uri_forbidden`, пустой allowlist fail-closed) |
@@ -131,8 +133,12 @@ npm run test:e2e        # Playwright smoke (нужен браузер/PLAYWRIGHT
 
 - `.github/workflows/ci.yml` — `CI`: `pull_request` и
   `workflow_dispatch`; `permissions: contents: read`; concurrency с
-  cancel-in-progress; Node 22; шаги `npm ci --no-audit --no-fund`, `npm test`,
-  `npm run typecheck`, `npm run build`; timeout 20 мин. `uses:` в `ci.yml` и
+  cancel-in-progress; Node 22; job `test` (шаги `npm ci --no-audit --no-fund`,
+  `npm test`, `npm run typecheck`, `npm run build`, `Wake script tests` для
+  `tests/test_wake_train.py`, timeout 20 мин) и fail-soft job `wake-train`
+  (на `pull_request` того же репо, берёт `scripts/wake_train.py` и
+  `fah.config.yml` из доверенного `main` и шлёт `producer-complete` в
+  `fah-manage-settings`). `uses:` в `ci.yml` и
   `deploy.yml` запинены на полные 40-hex SHA (guard `src/workflowPins.test.ts`).
 - `.github/workflows/deploy.yml` — `Deploy to GitHub Pages`
   (harness-managed `pages-deploy v1`, шаблон живёт в `fah-core`):

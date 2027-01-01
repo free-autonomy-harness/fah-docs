@@ -283,7 +283,8 @@ merge не пройдёт, а не пройдёт «тихо». **Обновле
   `core/scripts/dispatch.py:dispatch_slot_capacity`: NVIDIA — 1 параллельный
   прогон на живой ключ (объявленный `limit` > 1 лишних слотов не даёт —
   concurrency-группа work по key_slot), SubQ — по лимиту на ключ (5 задач;
-  сам SubQ в спячке с 2026-12-21 — см. agent-guide-verify).
+  сам SubQ в спячке с 2026-12-21, а в `fah-core/fah.config.yml` блок
+  `providers.subq` удалён 2026-12-31 `1ae886e`).
   Лимиты объявляются в `fah.config.yml` `providers.<p>.limit`, env-override
   — `HARNESS_KEY_LIMIT_<PROVIDER>`; override читает fah-core dispatch
   (`KEY_LIMIT_ENV`), не verify-воркфлоу. Деградационный коридор прежний: живых
