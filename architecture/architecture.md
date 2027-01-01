@@ -175,14 +175,14 @@
 Актуальные ID и порядок chain находятся в `work/scripts/model_chain.json`. Для
 расчёта core watchdog используются маршруты chain v2 из этого файла (решение
 владельца 2026-12-07 — по убыванию способностей в кодинге); снимок live
-`fah-work` main на 2026-12-30 — один активный маршрут (SubQ в `model_chain.json`
-нет; в `fah-verify/fah.config.yml` активных SubQ-ключей нет — убран 2026-12-21,
-блок `providers.subq` оставлен как канон семейства; `run_chain.py` по-прежнему
+`fah-work` main — один активный маршрут (SubQ в `model_chain.json`
+нет; в `fah-verify/fah.config.yml` активных SubQ-ключей и блока `providers.subq`
+нет; `run_chain.py` по-прежнему
 поддерживает прямой провайдер `subq` при наличии маршрута/`SUBQ_API_KEY`):
 
 | Маршрут | Model call timeout |
 |---|---:|
-| Nemotron 3.5 Super VL 120B A12B (`nvidia`) | 3300 с |
+| Nemotron 3 Ultra 550B A55B (`nvidia`, `nemotron-super-vl-nvidia`) | 3300 с |
 
 Перед каждым основным вызовом выполняется отдельный `2+2` preflight с жёстким
 лимитом 300 секунд; failed/empty/timeout пропускает модель без запуска Hermes.
