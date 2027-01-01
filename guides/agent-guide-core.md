@@ -40,7 +40,8 @@
 - `.github/workflows/` — dispatch.yml, publish.yml, daily.yml, health.yml,
   target-register.yml, ab-batch.yml, harness-edit.yml, resume.yml, state.yml,
   issues-cleanup.yml, scaffold.yml, selftest.yml, verify-pr.yml, chronicle.yml,
-  app-check.yml, give-up.yml, ab-compare.yml, unconfirmed.yml, ci.yml
+  app-check.yml, give-up.yml, ab-compare.yml, unconfirmed.yml,
+  unconfirmed-review.yml, issue-watch.yml, ci.yml
   (полный список — API workflows).
 
 ## Verify mode (site|app|python|bot) #87

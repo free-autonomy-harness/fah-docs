@@ -35,8 +35,9 @@
 | `examples/` | готовые payload'ы и изолированные реестры для локального прогона |
 | `docs/module-dev-guide.md` | гайд разработчика leaf-модуля «за 10 минут» |
 | `fah.config.yml` | identity-карта репозиториев харнеса (A-39); загрузчика в connection нет, файл фиксирует карту |
+| `scripts/wake_train.py`, `tests/test_wake_train.py` | пробуждение `manage / merge-train` (`producer-complete` `repository_dispatch`) после `ci` PR и его stdlib-тесты |
 | `.github/workflows/telegram.yml` | `integrations / telegram`: jobs `store` → `send` → `ledger` |
-| `.github/workflows/ci.yml` | native CI: unit-тесты и тесты Telegram-коннектора |
+| `.github/workflows/ci.yml` | native CI: unit-тесты, тесты Telegram-коннектора и fail-soft job `wake` (будит `merge-train` в `fah-manage-settings` из доверенного `main` на `pull_request` того же репо) |
 
 ## Контракт события (`fah-event/v1`)
 
