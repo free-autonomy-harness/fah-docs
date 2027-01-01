@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -438,6 +439,110 @@ class BoundedReadTest(unittest.TestCase):
                     f"guides/CAPABILITIES.md: file too large "
                     f"(> {MAX_MARKDOWN_BYTES} bytes)"
                 },
+            )
+
+    def test_fifo_markdown_not_followed_and_does_not_hang(self) -> None:
+        if not hasattr(os, "mkfifo"):  # pragma: no cover
+            self.skipTest("mkfifo unsupported")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp), {"README.md": "ок\n"})
+            os.mkfifo(root / "pipe.md")
+            problems = check(root)
+            self.assertEqual(problems, ["pipe.md: not a regular file"])
+
+    def test_fifo_capabilities_not_followed(self) -> None:
+        if not hasattr(os, "mkfifo"):  # pragma: no cover
+            self.skipTest("mkfifo unsupported")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp), {"README.md": "ок\n"}, cv=None)
+            (root / "guides").mkdir(parents=True, exist_ok=True)
+            os.mkfifo(root / "guides" / "CAPABILITIES.md")
+            problems = check(root)
+            self.assertEqual(
+                set(problems), {"guides/CAPABILITIES.md: not a regular file"}
+            )
+
+    def test_invalid_utf8_markdown_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp), {"README.md": "ок\n"})
+            (root / "bad.md").write_bytes(b"# bad\n\xff\xfe\xfd\n")
+            problems = check(root)
+            self.assertEqual(len(problems), 1)
+            self.assertTrue(problems[0].startswith("bad.md: invalid UTF-8:"), problems)
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main(["--root", str(root)])
+            self.assertEqual(code, 1)
+            self.assertIn("bad.md: invalid UTF-8:", err.getvalue())
+
+    def test_invalid_utf8_capabilities_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp), {"README.md": "ок\n"}, cv=None)
+            (root / "guides" / "CAPABILITIES.md").write_bytes(b"\xff\xfe\xfd")
+            problems = check(root)
+            self.assertTrue(problems)
+            self.assertTrue(
+                all(
+                    p.startswith("guides/CAPABILITIES.md: invalid UTF-8:")
+                    for p in problems
+                ),
+                problems,
+            )
+
+    def test_unreadable_markdown_fail_closed(self) -> None:
+        if os.geteuid() == 0:  # pragma: no cover
+            self.skipTest("root ignores file permissions")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(Path(tmp), {"README.md": "ок\n"})
+            secret = root / "secret.md"
+            secret.write_text("# secret\n", encoding="utf-8")
+            secret.chmod(0)
+            try:
+                problems = check(root)
+            finally:
+                secret.chmod(0o600)
+            self.assertEqual(len(problems), 1)
+            self.assertTrue(
+                problems[0].startswith("secret.md: cannot open file:"),
+                problems,
+            )
+
+    def test_symlink_parent_dir_capabilities_and_guides_not_followed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            outside_guides = parent / "outside-guides"
+            outside_guides.mkdir()
+            (outside_guides / "CAPABILITIES.md").write_text(
+                capabilities_table([1, 2]), encoding="utf-8"
+            )
+            for rel in EXPECTED_REQUIRED_GUIDES:
+                (outside_guides / Path(rel).name).write_text("# ok\n", encoding="utf-8")
+
+            root = make_root(parent / "repo", {"README.md": "ок\n"}, cv=None, guides=[])
+            try:
+                (root / "guides").symlink_to(outside_guides, target_is_directory=True)
+            except OSError as exc:  # pragma: no cover
+                self.skipTest(f"symlink unsupported: {exc}")
+
+            problems = check(root)
+            self.assertIn("guides/CAPABILITIES.md: symlink not followed", problems)
+            for rel in EXPECTED_REQUIRED_GUIDES:
+                self.assertIn(f"{rel}: symlink not followed", problems)
+
+    def test_symlink_required_guide_not_followed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            present = [g for g in EXPECTED_REQUIRED_GUIDES if g != "guides/security.md"]
+            root = make_root(parent / "repo", {"README.md": "ок\n"}, guides=present)
+            outside = parent / "outside-security.md"
+            outside.write_text("# security\n", encoding="utf-8")
+            try:
+                (root / "guides" / "security.md").symlink_to(outside)
+            except OSError as exc:  # pragma: no cover
+                self.skipTest(f"symlink unsupported: {exc}")
+            problems = check(root)
+            self.assertEqual(
+                set(problems), {"guides/security.md: symlink not followed"}
             )
 
 
