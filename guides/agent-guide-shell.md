@@ -10,7 +10,7 @@ guard и очередь задач остаются в core; задачи и н�
 
 | Путь | Назначение |
 |---|---|
-| `fah.config.yml` | identity репозиториев (A-39) + декларативный конфиг провайдеров: `providers.nvidia` (`secret: NVIDIA_API_KEY_2`, `queue: service`, `limit: 5`) и `providers.subq` (`secret: SUBQ_API_KEY`, `queue: subq`, `limit: 5`) |
+| `fah.config.yml` | identity репозиториев (A-39) + декларативный конфиг провайдеров: `providers.nvidia` (`secret: NVIDIA_API_KEY_2`, `queue: service`, `limit: 5`) |
 | `scripts/key_select.py` | единый выбор ИМЕНИ ключа провайдера по очереди (Q1/Q2 NVIDIA, пул SubQ), слоты и декларативные лимиты |
 | `scripts/harness2_lab.sh` | воспроизводимый Harness² JobBench lab: режимы `setup|check|path|run|demo`, durable `.harness-state/harness2-lab` |
 | `scripts/harness2_install_check.py` | install-only preflight для `check`: тот же pinned upstream с `judge=False`, без judge credentials |
@@ -116,7 +116,7 @@ rc 2. Переменные:
 
 Inputs: `mode` (`check|setup|demo|run|bench`, по умолчанию `check`), `offline`
 (`0|1`), `seed`, `solver_model`/`judge_model` (по умолчанию
-`nvidia/nemotron-3.5-super-vl-120b-a12b`), `domain`
+`nvidia/nemotron-3-ultra-550b-a55b`), `domain`
 (`bookkeeping_accounting_and_auditing_clerks`), `max_tasks` (`1`), `confirm`.
 
 - Confirm-гейты: `mode=run` требует `confirm=run-harness2`, `mode=bench` —

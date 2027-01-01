@@ -174,10 +174,10 @@ fah-verify#77), декларативная, с opt-out через `enabled: fals
   `scripts/harness2_review.py` (`run_harness2_review`, `enabled_config`,
   `harness2_enabled`), стратегии/промпт assembler'а — `review/strategy_*.md`
   и `review/meta_review_assembler_prompt.md`; вызывает его `scripts/meta_review.py`.
-- Отчётность — fah-shell#81 (merged `d277115`): `scripts/meta_review_report.py`
+- Отчётность — fah-shell#81 (merged `d277115`): `fah-shell/scripts/meta_review_report.py`
   читает `meta-review-result.json` (схема `harness2-review-report/v1`,
   `harness2: null` → `disabled/absent`, битый/противоречивый блок → fail-closed
-  exit 2); `scripts/ab_report.py` добавляет колонку `agreement`
+  exit 2); `fah-shell/scripts/ab_report.py` добавляет колонку `agreement`
   (`unanimous|majority|split|assembler_overrides` — значение движка).
 
 ## Потоки ревью и Q2-ключ

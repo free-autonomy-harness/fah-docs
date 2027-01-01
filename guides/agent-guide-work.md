@@ -8,10 +8,9 @@ Docker, отдаёт патч артефактом. Переименование
 
 ## Модели и цепочка (`model_chain.json`)
 
-Единый список для основного агента и субагентов (live `scripts/model_chain.json`,
-2026-12-23), с таймаутом каждого маршрута:
+Единый список для основного агента и субагентов (live `scripts/model_chain.json`), с таймаутом каждого маршрута:
 
-1. `nemotron-super-vl-nvidia` — Nemotron 3.5 Super VL 120B A12B (`nvidia`, `NVIDIA_API_KEY`, 3300)
+1. `nemotron-super-vl-nvidia` — Nemotron 3 Ultra 550B A55B (`nvidia/nemotron-3-ultra-550b-a55b`, `NVIDIA_API_KEY`, 3300)
 
 При нескольких маршрутах fallback сохраняет накопленные правки и передаёт
 следующему маршруту ограниченный redacted handoff (`harness-state`, список
